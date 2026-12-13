@@ -72,6 +72,8 @@ fn verify(conn: &mut Connection, scope: &Scope<'_>, doc: &Document) -> Result<Op
         origin: None,
         validity: None,
         scope: None,
+        conditions: Vec::new(),
+        only_here: false,
         exceptions: vec![],
         sources: vec![],
         historical: scope.history,
@@ -133,6 +135,8 @@ fn verify(conn: &mut Connection, scope: &Scope<'_>, doc: &Document) -> Result<Op
             hit.origin = Some(r.origin);
             hit.validity = Some(r.validity);
             hit.scope = Some(m.scope.clone());
+            hit.conditions = m.conditions.clone();
+            hit.only_here = m.only_here;
             hit.exceptions = m.exceptions.clone();
             hit.sources = r.evidence.iter().take(12).map(|e| e.observation).collect();
             hit.text = if scope.history || m.statement == m.guidance {
@@ -241,6 +245,8 @@ pub(super) fn quote(conn: &mut Connection, scope: &Scope<'_>, source: Id) -> Res
         origin: None,
         validity: None,
         scope: None,
+        conditions: Vec::new(),
+        only_here: false,
         exceptions: vec![],
         sources: vec![source],
         historical: true,

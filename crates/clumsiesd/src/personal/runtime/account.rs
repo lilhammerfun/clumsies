@@ -124,6 +124,7 @@ impl Daemon {
             token: stored.access_token.clone(),
             invalid: AtomicBool::new(false),
             synchronize: Mutex::new(()),
+            hook_context: Mutex::default(),
             changed: Notify::new(),
             index_pending: Notify::new(),
             analysis_pending: Notify::new(),

@@ -73,7 +73,7 @@ pub(super) fn apply(
         .ok_or_else(unavailable)?;
     let signature = format!(" hook --host {} --managed ", host.name());
     let command = format!("{}{}{library}", program(executable)?, signature);
-    let mut events = vec!["UserPromptSubmit", "PostToolUse", "Stop"];
+    let mut events = vec!["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"];
     if host == Host::Codex {
         events.push("Interrupt");
     }

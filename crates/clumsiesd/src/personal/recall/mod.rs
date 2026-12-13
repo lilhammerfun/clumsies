@@ -101,6 +101,11 @@ impl Store {
                     if hits.len() < record.offered.len() {
                         missing.push("部分内容已变更或在本机不可用。".to_owned());
                     }
+                    // A retry may have originated from a tool lookup, or
+                    // predate the current host context limit.
+                    if for_prompt && clumsies_bridge::hosts::prompt::fit(&mut hits) {
+                        missing.push("部分内容超出对话长度限制，未提供。".into());
+                    }
                     Ok(Outcome {
                         record,
                         hits,

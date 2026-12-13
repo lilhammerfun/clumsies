@@ -37,7 +37,7 @@ export function Access({ values, busy, update }: SettingsProps) {
                 ? host === 'codex'
                   ? '请在 Codex 中输入 /hooks，确认 Clumsies 的命令，再开始新对话。'
                   : '请在 Claude Code 中检查 Clumsies 的授权，再开始新对话。'
-                : '让智能体在回答前查找相关记忆，并从你的反馈中学习。'
+                : '发送消息时，Clumsies 会自动提供相关记忆，无需安装插件。'
             }
           >
             {active ? (

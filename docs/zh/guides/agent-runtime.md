@@ -5,16 +5,20 @@
 ## 在日常对话中使用
 
 1. 在 Codex 或 Claude Code 旁点「接入」，核对将被修改的文件，选择「允许接入」。
-2. 在 Codex 中打开 `/hooks`，在 Claude Code 中检查钩子设置。核对 `UserPromptSubmit`、`PostToolUse` 和 `Stop` 的命令路径，按应用提示，只信任已核对路径的本机 `clumsies hook`，然后新建会话。部分 Codex 版本还支持 `Interrupt`。Clumsies 和接入的应用都需要你确认。
+2. 在 Codex 中打开 `/hooks`，在 Claude Code 中检查钩子设置。核对 `SessionStart`、`UserPromptSubmit`、`PostToolUse` 和 `Stop` 的命令路径，按应用提示，只信任已核对路径的本机 `clumsies hook`，然后新建会话。部分 Codex 版本还支持 `Interrupt`。Clumsies 和接入的应用都需要你确认。
 3. 说出一条偏好，例如“以后比较方案时，先给我一张对比表。”在「经历」核对刚才的消息。另开一段对话，请智能体比较两种备份方式。回到「经历」，点开这次提问，展开「检索记录」。
-4. 安装目录变化时点「重连」。要停止接入，选择「断开」。已有记忆保留，可在[记忆详情](./memory)单独处理。
+4. 安装目录变化或升级后缺少 `SessionStart` 时，点「重连」并重新核对钩子。要停止接入，选择「断开」。已有记忆保留，可在[记忆详情](./memory)单独处理。
 
 | 应用 | 默认配置文件 | 指定其他目录的环境变量 |
 | --- | --- | --- |
 | [Codex](https://developers.openai.com/codex/hooks/) | `~/.codex/hooks.json` | `CODEX_HOME` |
 | [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` | `CLAUDE_CONFIG_DIR` |
 
-Clumsies 会保留配置文件中的其他设置。你发出消息时，应用可以收到相关记忆。应用发回的工具状态和最终回答会保存在对应经历里。只有应用报告了实际使用情况，「检索记录」里才会显示是否采用。即使连接中断，也可以继续与智能体对话。
+Clumsies 会保留配置文件中的其他设置。开启记忆检索后，每次提交问题，应用都会通过 `UserPromptSubmit` 调用本机服务。服务会核对当前账号、权限和记忆的适用条件。应用在本轮第一次请求模型前，通过 `additionalContext` 收到相关记忆。日常使用无需安装插件、调用 Skill 或配置 MCP。连接中断时仍可继续对话。
+
+允许记录对话时，同一会话连续命中同一版本的长期记忆，后续提问可只传引用。会话恢复或压缩触发 `SessionStart` 时，Clumsies 会清除复用记录，下次提问命中时重新提供正文。已发给应用的内容仍可能出现在聊天历史中。
+
+允许记录时，应用发回的工具状态和最终回答会保存在对应经历里。只有应用报告了实际使用情况，「检索记录」里才会显示是否采用。
 
 ## 导入已有对话
 
@@ -22,7 +26,9 @@ Clumsies 会保留配置文件中的其他设置。你发出消息时，应用�
 
 工具调用只保留工具名和状态。参数、终端输出和隐藏推理不导入，用户发言和可见回答里直接写出的内容仍会保留。结果会区分新写入、重复、跳过、无效行和仅保留片段的记录。中断后可以重试，已识别的相同事件只计入一次。导入旧对话不会重新执行里面的操作。
 
-## 通过 MCP 提供工具
+## 可选的记忆查询与使用反馈
+
+需要追查来源或报告采用情况时，可以为 Codex 配置 MCP。插件中的 `personal-memory` Skill 只在显式调用时使用，无需在对话开始时调用。
 
 先在 Clumsies 中授权 Codex。将 `clumsies` 和 `clumsiesd` 放在同一个目录，并确保 Codex 能通过 `PATH` 找到 `clumsies`。使用仓库里的 `packages/clumsies/mcp.json` 为 Codex 配置 MCP。安装插件本身不会授予记忆访问权限。
 

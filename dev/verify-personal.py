@@ -132,7 +132,7 @@ class Device:
         self.path = path
         self.cli = binary / ("clumsies.exe" if os.name == "nt" else "clumsies")
         self.env = {
-            **clean_environment(), "CLUMSIES_HOME": str(path / "home"),
+            **clean_environment(), "HOME": str(path), "CLUMSIES_HOME": str(path / "home"),
             "CLUMSIES_CREDENTIAL_FILE": "1", "CLUMSIES_SERVER_URL": origin,
             "CODEX_HOME": str(path / "codex"), "CLAUDE_CONFIG_DIR": str(path / "claude"),
         }
@@ -335,7 +335,7 @@ def check_hosts(device, library):
     device.run("connect", "codex")
     device.run("connect", "codex")
     assert str(library) in settings.read_text()
-    assert json.loads(settings.read_text())["hooks"]["SessionStart"] == other["hooks"]["SessionStart"]
+    assert other["hooks"]["SessionStart"][0] in json.loads(settings.read_text())["hooks"]["SessionStart"]
 
     first = device.event("prompt", "intro", "prompt:1", CREATE)
     observation = first["observation"]
@@ -347,6 +347,7 @@ def check_hosts(device, library):
         "hook_event_name": "UserPromptSubmit", "session_id": "second",
         "prompt": QUERY, "turn_id": "q"})
     assert EXPECTED in context["hookSpecificOutput"]["additionalContext"]
+    check_direct_context(device, library, memory)
     device.mcp(True)
 
     path = device.path / "session.jsonl"
@@ -379,6 +380,62 @@ def check_hosts(device, library):
     assert device.run("list", "portrait")["items"][0]["id"] == memory
     print("PASS  Explicit permission, host hook, MCP, replay, JSONL overlap and traceability")
     return memory, observation
+
+
+def check_direct_context(device, library, memory):
+    """Connect grants direct prompt context without installing tools or skills."""
+    device.run("connect", "claude")
+    session = "context-window"
+
+    def run(host, event, **payload):
+        return device.run("hook", "--host", host, "--managed", library, data={
+            "hook_event_name": event, "session_id": session, **payload})
+
+    def submit(host, key):
+        identity = "turn_id" if host == "codex" else "prompt_id"
+        result = run(host, "UserPromptSubmit", prompt=QUERY, **{identity: key})
+        assert result is not None, (host, key, "missing direct context")
+        output = result["hookSpecificOutput"]
+        assert output["hookEventName"] == "UserPromptSubmit"
+        data = json.loads(output["additionalContext"].splitlines()[-1])
+        return next(item for item in data["items"] if item["reference"]["id"] == memory)
+
+    for host, path in [("codex", "codex/hooks.json"), ("claude", "claude/settings.json")]:
+        config = json.loads((device.path / path).read_text())
+        assert "mcpServers" not in config
+        for event in ("SessionStart", "UserPromptSubmit"):
+            managed = [h for g in config["hooks"][event] for h in g["hooks"]
+                       if "--managed" in h.get("command", "")]
+            assert len(managed) == 1
+            assert managed[0]["type"] == "command" and not managed[0].get("async")
+            assert f" hook --host {host} --managed {library}" in managed[0]["command"]
+        initial = submit(host, "one")
+        assert EXPECTED in initial["text"] and not initial["only_here"]
+        assert any("比较" in terms for terms in initial["conditions"])
+        assert "不要表" in initial["exceptions"]
+        assert submit(host, "two") == {"reference": initial["reference"], "reuse": True}
+        assert run(host, "SessionStart", source="compact") is None
+        assert submit(host, "three") == initial
+        assert submit(host, "three") == initial  # A retry needs a self-contained response.
+    exception = run("codex", "UserPromptSubmit", prompt=QUERY + "，请不要表格", turn_id="except")
+    if exception is not None:
+        items = json.loads(exception["hookSpecificOutput"]["additionalContext"].splitlines()[-1])["items"]
+        assert all(item["reference"]["id"] != memory for item in items)
+    assert not (device.path / "codex" / "skills").exists()
+    assert not (device.path / "codex" / "config.toml").exists()
+    assert device.run("hook", "--host", "codex", "--managed", "00000000-0000-0000-0000-000000000001",
+                      data={"session_id": session, "hook_event_name": "UserPromptSubmit",
+                            "turn_id": "wrong-library", "prompt": QUERY}) is None
+    device.run("configure", data={"observe": False})
+    assert EXPECTED in submit("codex", "readonly")["text"]
+    assert EXPECTED in submit("codex", "readonly-again")["text"]
+    device.run("configure", data={"observe": True, "recall": False})
+    assert run("codex", "UserPromptSubmit", prompt=QUERY, turn_id="paused") is None
+    device.run("configure", data={"recall": True})
+    assert EXPECTED in submit("codex", "resumed")["text"]
+    device.run("disconnect", "claude")
+    assert run("claude", "UserPromptSubmit", prompt=QUERY, prompt_id="disconnected") is None
+    print("PASS  Direct Codex and Claude context, version reuse, compact reset and permission checks")
 
 
 def check_replay(device, library):

@@ -132,7 +132,30 @@ impl Profile {
                     .await?,
             )?,
             HostCommand::Prompt(input) => {
-                return self.prompt(services, input, settings, timeout).await;
+                return json(self.prompt(services, input, settings, timeout).await?);
+            }
+            HostCommand::HookPrompt(input) => {
+                let version = settings.version;
+                let observe = settings.values.observe;
+                let mut result = self.prompt(services, input, settings, timeout).await?;
+                if observe && let Some(outcome) = &result.recall {
+                    result.reuse = self.hook_context.lock().await.update(version, outcome);
+                }
+                return json(result);
+            }
+            HostCommand::ResetContext { host, session } => {
+                let key = clumsies_memory::stable_id("session", &[&host, &session]);
+                self.hook_context.lock().await.reset(key);
+                return Ok(Value::Null);
+            }
+            HostCommand::ContextWritten {
+                host,
+                session,
+                recall,
+            } => {
+                let key = clumsies_memory::stable_id("session", &[&host, &session]);
+                self.hook_context.lock().await.written(key, recall);
+                return Ok(Value::Null);
             }
             HostCommand::Recall(req) => {
                 return json(
@@ -159,7 +182,7 @@ impl Profile {
         input: ObservationInput,
         settings: Settings,
         timeout: Duration,
-    ) -> Result<Value> {
+    ) -> Result<PromptResult> {
         input.validate(super::now())?;
         if input.actor != Actor::User {
             return Err(RuleError::Invalid("expected a user prompt").into());
@@ -201,9 +224,10 @@ impl Profile {
         if observation.is_some() {
             self.wake();
         }
-        json(PromptResult {
+        Ok(PromptResult {
             observation,
             recall: result?,
+            reuse: Vec::new(),
         })
     }
 }

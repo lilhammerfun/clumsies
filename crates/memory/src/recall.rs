@@ -117,6 +117,12 @@ pub struct Hit {
     pub origin: Option<Origin>,
     pub validity: Option<Validity>,
     pub scope: Option<String>,
+    /// Applicability must travel with the text, including when the host
+    /// keeps a previous turn in its context window.
+    #[serde(default)]
+    pub conditions: Vec<Vec<String>>,
+    #[serde(default)]
+    pub only_here: bool,
     pub exceptions: Vec<String>,
     pub sources: Vec<Id>,
     pub historical: bool,

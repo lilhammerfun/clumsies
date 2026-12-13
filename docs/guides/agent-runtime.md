@@ -5,22 +5,28 @@ Sign in and open **设置 → 接入与导入** on a device you control. Authori
 ## Use live conversations
 
 1. Choose **接入** beside Codex or Claude Code. Review the target file and select **允许接入**.
-2. Open `/hooks` in Codex or check your Claude Code hooks. Inspect the paths for `UserPromptSubmit`, `PostToolUse` and `Stop`. Only trust the verified local `clumsies hook` commands when prompted. Start a new session. Some Codex versions also support `Interrupt`. Host trust and local authorization are separate steps.
+2. Open `/hooks` in Codex or check your Claude Code hooks. Inspect the paths for `SessionStart`, `UserPromptSubmit`, `PostToolUse` and `Stop`. Only trust the verified local `clumsies hook` commands when prompted. Start a new session. Some Codex versions also support `Interrupt`. Host trust and local authorization are separate steps.
 3. State an ongoing preference. Verify the prompt under **经历**. Ask a related question in another session and check **检索记录** (recall history) to see the offered memories.
-4. Use **重连** if you move the installation. Choose **断开** to remove the integration. [Manage existing memories](./memory) separately.
+4. Use **重连** and review the hooks again if you move the installation or an older connection lacks `SessionStart`. Choose **断开** to remove the integration. [Manage existing memories](./memory) separately.
 
 | Host | Default file | Root override |
 | --- | --- | --- |
 | [Codex](https://developers.openai.com/codex/hooks/) | `~/.codex/hooks.json` | `CODEX_HOME` |
 | [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` | `CLAUDE_CONFIG_DIR` |
 
-Clumsies preserves unrelated settings. A prompt can receive additional context. Tool status and the visible final answer help reconstruct the experience when the host supplies them. Whether the agent used a memory requires separate evidence. The host can continue if the hook is unavailable.
+Clumsies preserves unrelated settings. With recall enabled, the host calls the local service through `UserPromptSubmit`. The service checks the account, permissions and applicability of each match. The host receives relevant memories in `additionalContext` before the first model request of the turn. This works without a plugin, a skill or an MCP server. The conversation can continue if the hook is unavailable.
+
+With recording enabled, consecutive prompts in the same session can refer back to an unchanged preference by its revision. A `SessionStart` event on resume or compaction clears those references. The next matching prompt receives the text again. Previously supplied text can remain in the host's conversation history.
+
+When recording is allowed, Clumsies saves tool status and the visible final answer if the host supplies them. Whether the agent used a memory requires separate evidence.
 
 ## Import a file
 
 Choose **经历 → 导入会话** and select one Codex or Claude Code JSONL transcript. Review retention, summary sync and external analysis before continuing. Only tool names and status are imported from tool records. Arguments, output and hidden reasoning are skipped. Text quoted directly in prompts and visible answers remains part of the conversation. The report counts imported, repeated, skipped, invalid and partial entries. You can retry an interrupted import. A recognized duplicate does not add independent evidence. Importing a transcript never executes its historical tasks.
 
-## Offer MCP tools
+## Optional lookups and feedback
+
+Use MCP to trace a memory to its sources or report which memories the agent used. Invoke the plugin's `personal-memory` skill explicitly for these tasks. Routine conversations need no tool call.
 
 The repository contains `packages/clumsies/mcp.json`. Authorize the host locally first. Make `clumsies` available on the host's PATH and keep `clumsiesd` beside it. The plugin alone grants no access.
 

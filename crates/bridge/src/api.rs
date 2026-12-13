@@ -103,6 +103,18 @@ pub enum HostCommand {
     /// One user message with a stable upstream key. Observation and recall
     /// are authorized independently.
     Prompt(ObservationInput),
+    /// Only live host submissions can establish reusable model context.
+    HookPrompt(ObservationInput),
+    /// A successful write to hook stdout, not evidence of model adoption.
+    ContextWritten {
+        host: String,
+        session: String,
+        recall: Id,
+    },
+    ResetContext {
+        host: String,
+        session: String,
+    },
     Recall(Request),
     Adopt {
         host: String,
@@ -118,9 +130,14 @@ pub enum HostCommand {
 impl HostCommand {
     pub fn host(&self) -> &str {
         match self {
-            Self::Observe(input) | Self::Prompt(input) => &input.source.host,
+            Self::Observe(input) | Self::Prompt(input) | Self::HookPrompt(input) => {
+                &input.source.host
+            }
             Self::Recall(input) => &input.host,
-            Self::Adopt { host, .. } | Self::Learn { host, .. } => host,
+            Self::Adopt { host, .. }
+            | Self::Learn { host, .. }
+            | Self::ContextWritten { host, .. }
+            | Self::ResetContext { host, .. } => host,
         }
     }
 }
@@ -144,6 +161,9 @@ pub struct Proposal {
 pub struct PromptResult {
     pub observation: Option<super::library::Receipt>,
     pub recall: Option<clumsies_memory::recall::Outcome>,
+    /// Verified again this turn. The hook can reference the previous text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reuse: Vec<Reference>,
 }
 
 /// Message strings are safe to present in the local client. Neither raw

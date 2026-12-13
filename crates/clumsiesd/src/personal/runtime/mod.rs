@@ -2,6 +2,7 @@
 //! exactly one personal profile through completion, including late callbacks.
 mod account;
 mod commands;
+mod context;
 mod workers;
 
 use super::{Error, Result, analysis::Services, cloud::Service, index::Index, now, store::Store};
@@ -52,6 +53,7 @@ struct Profile {
     db: Store,
     index: Index,
     synchronize: Mutex<()>,
+    hook_context: Mutex<context::HookContext>,
     invalid: AtomicBool,
     changed: Notify,
     index_pending: Notify,
