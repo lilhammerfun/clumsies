@@ -2,7 +2,13 @@
 
 This runbook serves developers and operators investigating performance, synchronization and retrieval incidents. Confirm evidence confidence, compare throughput, latency, errors and waits in one time window, then verify a cause with a specific request or task. Metric definitions and alert thresholds are in the [observability design](/performance/observability-plan).
 
-## Access and incident context
+## Sync has not completed
+
+Run `./clumsies sync`. `pending` counts local changes awaiting upload. `pending_devices` counts devices behind the current revision. Check `last_error` and ensure the devices are online, signed in with the same account and method and syncing. Sign in again after session expiration.
+
+## Checks for developers and cloud operators
+
+### Access and incident context
 
 Central investigation requires Grafana read access; host service logs require the corresponding SSH and system permissions. Client incidents use that client's local diagnostics. Open an SSH tunnel to the installation's monitoring services:
 

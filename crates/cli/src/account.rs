@@ -1,36 +1,46 @@
 use super::{Client, Command, Envelope, Problem, Result, Value, args::SignIn, call, input, typed};
 use clumsies_bridge::api::BrowserChallenge;
-use clumsies_memory::sync::Credentials;
+use clumsies_memory::sync::{EmailChallenge, EmailRequest, EmailVerification, Provider};
 
-pub async fn login(
-    client: &Client,
-    default_server: String,
-    options: SignIn,
-    username: Option<String>,
-    register: bool,
-) -> Result<Value> {
-    let server = options.server.unwrap_or(default_server);
-    if let Some(username) = username {
-        let credentials = Credentials {
-            username,
-            password: input::password(options.password_stdin)?,
-        };
-        return call(
-            client,
-            None,
-            Command::Authenticate {
-                server,
-                credentials,
-                register,
-            },
-        )
-        .await;
+pub async fn login(client: &Client, options: SignIn) -> Result<Value> {
+    if let Some(email) = options.email {
+        let challenge: EmailChallenge =
+            typed(call(client, None, Command::SendEmail(EmailRequest { email })).await?)?;
+        eprintln!("验证码已发送，10 分钟内有效。");
+        let mut remaining = if options.code_stdin { 1 } else { 5 };
+        loop {
+            let code = input::code(options.code_stdin)?;
+            let result = call(
+                client,
+                None,
+                Command::VerifyEmail(EmailVerification {
+                    id: challenge.id,
+                    code,
+                }),
+            )
+            .await;
+            remaining -= 1;
+            match result {
+                Err(problem)
+                    if remaining > 0
+                        && matches!(problem.code.as_str(), "unauthorized" | "invalid") =>
+                {
+                    eprintln!("{}", problem.message);
+                }
+                other => return other,
+            }
+        }
     }
+    let provider = match options.provider.as_deref() {
+        Some("github") => Provider::Github,
+        Some("google") => Provider::Google,
+        _ => return Err(Problem::new("invalid", "请选择登录方式。")),
+    };
     let flow: BrowserChallenge = typed(
         client
             .call(Envelope {
                 library: None,
-                command: Command::BrowserLogin { server },
+                command: Command::BrowserLogin { provider },
             })
             .await?,
     )?;
@@ -42,5 +52,6 @@ pub async fn login(
             return Ok(result);
         }
     }
+    let _ = call(client, None, Command::CancelLogin { id: flow.id }).await;
     Err(Problem::new("timeout", "浏览器登录已超时。"))
 }

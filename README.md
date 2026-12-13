@@ -1,77 +1,32 @@
 # Clumsies
 
-<p align="center">
-  <img src="docs/public/logo.png" width="72" height="72" alt="Clumsies Logo" />
-</p>
+[简体中文](README.zh-CN.md) · [User guide](docs/index.md) · [Account and sync](docs/server.md) · [MIT license](LICENSE)
 
-[English](README.md) · [简体中文](README.zh-CN.md) · [Documentation](https://docs.clumsies.ai)
+Clumsies gives your agents a personal memory. Tell an agent you prefer a table when comparing options. On a later request, a connected agent can recall that preference. Open the desktop app to see the conversation behind it, correct the interpretation or retire the rule.
 
-[![CI](https://github.com/lilhammerfun/clumsies/actions/workflows/ci.yml/badge.svg)](https://github.com/lilhammerfun/clumsies/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/github/license/lilhammerfun/clumsies?label=License)](LICENSE)
+## Run from source
 
-> **A macOS installer is available.** [Download the DMG](https://github.com/lilhammerfun/clumsies/releases/latest), with no build tools needed. This download is not notarized by Apple; see the first-open instructions below.
+The desktop app runs on macOS, Windows and Linux. [Download Clumsies](https://clumsies.ai/?lang=en#downloads), then sign in with an email code, Google or GitHub. First sign-in creates your personal library. Use the same method and account on every device.
 
-Clumsies helps teams maintain shared Markdown guidance for coding agents: architecture decisions, project constraints, and procedures. The organization keeps published **Memory**; each **Project** selects the Memory it uses and connects it to local repositories. Agents retrieve relevant guidance while they work and can propose changes when a user asks.
+Install [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/), rustup, Bun 1.3.5 and Docker with Compose v2. The repository [pins the Rust toolchain](rust-toolchain.toml). Use MSVC on Windows. Windows runtime dependencies include WebView2 and the [Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for [ONNX Runtime](https://onnxruntime.ai/docs/install/). Linux needs libstdc++ with `CXXABI_1.3.15` for the bundled inference runtime. Debian 13 works.
 
-![Clumsies macOS dashboard showing memory growth, retrieval activity, and coverage](assets/screenshots/macos-dashboard.png)
+Run these commands from the repository root.
 
-*The macOS dashboard brings together memory growth, retrieval activity, and coverage.*
-
-## How you use it
-
-The [quickstart](https://docs.clumsies.ai/quickstart/) follows one workflow:
-
-1. Create a Project and bind your working repository.
-2. Select the Memory that Project needs from the organization.
-3. Work in Codex with the Clumsies integration enabled; it retrieves relevant Memory as part of the task.
-4. Explicitly ask Codex to update Memory when a rule or procedure needs to change.
-5. Inspect the resulting Draft in Clumsies and submit a Review. An organization owner or administrator approves and publishes it.
-
-Retrieval does not automatically rewrite Memory. A saved Draft is a proposal, and publication requires human review. Drafts can affect that Project's local Memory view before publication.
-
-## Install and get started
-
-Supports **macOS 14 or later on Apple Silicon Macs (M1 or newer)**. No Xcode, Rust, or other build tools are needed to install the DMG.
-
-1. Open [GitHub Releases](https://github.com/lilhammerfun/clumsies/releases/latest) and download `Clumsies-*-macos-arm64.dmg` from the **Latest release**.
-2. Open the DMG, drag **Clumsies.app** into **Applications**, eject the disk image, and open the installed App.
-3. This download is not notarized by Apple. If macOS blocks the first launch, confirm the file came from this repository, then use **System Settings → Privacy & Security → Open Anyway**. Managed Macs may restrict this exception. [Apple's instructions](https://support.apple.com/102445)
-4. Keep the default Server address **`https://app.clumsies.ai`** and sign in with an account admitted by that organization. Use your team's Server address for another deployment.
-
-Continue with the [quickstart](https://docs.clumsies.ai/quickstart/) to connect your organization, create a Project, and connect your agent. To update manually, quit the App, download a newer DMG, and replace the existing application; accounts, Memory, and settings are retained.
-
-If you previously installed `~/Applications/Clumsies.app`, quit it and replace it there to avoid keeping two copies. For source installation, see the [source installation guide](https://docs.clumsies.ai/quickstart/install#install-from-source).
-
-### Ask an agent to install it
-
-```text
-Install Clumsies from:
-https://github.com/lilhammerfun/clumsies/releases/latest
-
-Download the DMG from the Latest release and install its
-Clumsies.app in Applications. If already installed, quit it and replace it
-in its existing location. Preserve accounts, Memory, and settings.
-Use the built-in Server address. Do not create a Dev Instance or start a
-local Server. Tell me when macOS first-open approval or sign-in needs me.
-Then guide me through the Clumsies quickstart to connect my organization,
-create a Project, and connect my agent.
+```sh
+bun install --frozen-lockfile
+bun run dev:server
 ```
 
-For **Windows/Linux**, use the [CLI installation and Review workflow](docs/guides/cli-commands.md). The CLI workflow produces a Linux user package, Windows user installer, and portable ZIP; upcoming tagged releases include them. The native macOS App also embeds the human CLI.
+The terminal shows server logs. By default, development PostgreSQL (55432) and the cloud API (8080) listen on loopback. If `DATABASE_URL` is set, the server uses that database directly. Review [.env.example](.env.example) before changing the defaults.
 
-Windows/Linux desktop development is paused; its source, GUI packages, and dedicated workflows have been removed from the active tree. Earlier implementations remain available in Git history. Contributions for these platforms must target the CLI, `clumsiesd`, Agent/MCP integration, or their installation and distribution. Desktop fixes and features resume only when a maintainer takes responsibility for ongoing platform testing, packaging, releases, and compatibility.
+In another terminal at the same root, check for `"status":"ok"` and start the desktop app.
 
-## Agent support and limits
+```sh
+curl -fsS http://127.0.0.1:8080/health
+bun run dev
+```
 
-Clumsies includes integrations for the macOS Codex App, Claude Code, opencode, DeepSeek Harness (`dsh`), and Google Antigravity. Install the agent host separately. Adapters are configured once per Mac user for all projects; Codex is selected by default during first-time setup. Repository bindings determine which Project's Memory an agent can use.
-
-After changing the Codex integration, restart Codex and start a new task. Retrieval needs the local daemon and a ready index; first use downloads the retrieval models. Host-specific requirements are documented in [Agent integration](https://docs.clumsies.ai/guides/agent-runtime).
-
-Teams can deploy the Rust Server and PostgreSQL with their own OIDC identity provider. See [organization deployment](https://docs.clumsies.ai/guides/deploy-for-an-org).
-
-## Understand the project
-
-[Overview](https://docs.clumsies.ai/overview) · [Architecture](https://docs.clumsies.ai/architecture) · [Data model](https://docs.clumsies.ai/data-model) · [Domain interfaces](https://docs.clumsies.ai/reference/domain-api) · [Development workflow](https://docs.clumsies.ai/guides/development-workflow)
+Enter a test address and choose **发送验证码**. When using the default development database without Resend, open the **Local development inbox** link printed in the API terminal and enter the six-digit code. Release builds use the hosted service. Debug builds use loopback and a separate `Personal Dev` directory for the daemon, credentials and local libraries.
 
 ## License
 

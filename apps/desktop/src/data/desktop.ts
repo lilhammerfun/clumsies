@@ -52,18 +52,31 @@ export function readStatus() {
   return invoke<Status>('memory', { request: { command: { op: 'status' } } })
 }
 
-export function authenticate(
-  server: string,
-  register: boolean,
-  username: string,
-  password: string,
-) {
-  const args = { server, register, credentials: { username, password } }
-  return invoke<Account>('memory', { request: { command: { op: 'authenticate', args } } })
+export type Provider = 'github' | 'google'
+export type Methods = Record<Provider | 'email', boolean>
+
+export function loginMethods() {
+  return invoke<Methods>('memory', { request: { command: { op: 'login_methods' } } })
 }
 
-export function openSignIn(server: string) {
-  return invoke<Id>('open_sign_in', { server })
+export function sendEmail(email: string) {
+  return invoke<{ id: Id; resend_after: number }>('memory', {
+    request: { command: { op: 'send_email', args: { email } } },
+  })
+}
+
+export function verifyEmail(id: Id, code: string) {
+  return invoke<Account>('memory', {
+    request: { command: { op: 'verify_email', args: { id, code } } },
+  })
+}
+
+export function openSignIn(provider: Provider) {
+  return invoke<Id>('open_sign_in', { provider })
+}
+
+export function cancelSignIn(id: Id) {
+  return invoke<void>('memory', { request: { command: { op: 'cancel_login', args: { id } } } })
 }
 
 export function checkSignIn(id: Id) {

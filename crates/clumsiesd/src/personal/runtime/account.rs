@@ -9,7 +9,7 @@ use crate::credentials::CredentialStoreError;
 use clumsies_bridge::api::BrowserChallenge;
 use clumsies_memory::{
     RuleError,
-    sync::{Credentials, Session},
+    sync::{BrowserRequest, EmailVerification, Provider, Session},
 };
 use url::Url;
 
@@ -27,42 +27,51 @@ impl Daemon {
             .map_err(|_| Error::Credentials)
     }
 
-    async fn require_signed_out(&self) -> Result<()> {
+    pub(super) async fn require_signed_out(&self) -> Result<()> {
         if self.active.read().await.is_some() {
             return Err(RuleError::InvalidTransition.into());
         }
         Ok(())
     }
 
-    pub(super) async fn password(
-        &self,
-        server: &str,
-        register: bool,
-        input: Credentials,
-    ) -> Result<Account> {
+    pub(super) async fn verify(&self, input: EmailVerification) -> Result<Account> {
         let mut pending = self.login.lock().await;
         self.require_signed_out().await?;
         *pending = None;
-        let service = Service::new(server)?;
-        let session = service.authenticate(register, input).await?;
+        let service = Service::new(&self.server)?;
+        let session = service.verify(input).await?;
         self.signed_in(service, session).await
     }
 
-    pub(super) async fn browser(&self, server: &str) -> Result<BrowserChallenge> {
+    pub(super) async fn browser(&self, provider: Provider) -> Result<BrowserChallenge> {
         let mut pending = self.login.lock().await;
         self.require_signed_out().await?;
-        let service = Service::new(server)?;
-        let challenge = service.browser().await?;
+        let service = Service::new(&self.server)?;
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+        let port = listener.local_addr()?.port();
+        let challenge = service.browser(BrowserRequest { provider, port }).await?;
         let mut url = Url::parse(&challenge.url).map_err(|_| Error::Integrity)?;
         url.set_query(None);
         super::super::http::endpoint(url.as_str())?;
-        *pending = Some(Pending {
+        let expected = match provider {
+            Provider::Google => "accounts.google.com",
+            Provider::Github => "github.com",
+        };
+        if url.host_str() != Some(expected)
+            && !(url.host_str() == Some("127.0.0.1")
+                && Url::parse(&self.server).is_ok_and(|v| v.host_str() == Some("127.0.0.1")))
+        {
+            return Err(Error::Integrity);
+        }
+        *pending = Some(Pending::listen(
+            listener,
             service,
-            redemption: Redemption {
+            Redemption {
                 id: challenge.id,
                 proof: challenge.proof,
+                receipt: None,
             },
-        });
+        ));
         Ok(BrowserChallenge {
             id: challenge.id,
             url: challenge.url,
@@ -73,11 +82,19 @@ impl Daemon {
         let mut pending = self.login.lock().await;
         self.require_signed_out().await?;
         let flow = pending
-            .as_ref()
+            .as_mut()
             .filter(|p| p.redemption.id == id)
             .ok_or(Error::Switched)?;
-        let Some(session) = flow.service.redeem(&flow.redemption).await? else {
-            return Ok(None);
+        if let Ok(receipt) = flow.receipts.try_recv() {
+            flow.redemption.receipt = Some(receipt);
+        }
+        let session = match flow.service.redeem(&flow.redemption).await {
+            Ok(Some(session)) => session,
+            Ok(None) => return Ok(None),
+            Err(e) => {
+                *pending = None;
+                return Err(e);
+            }
         };
         let authenticated = pending.take().ok_or(Error::Switched)?;
         self.signed_in(authenticated.service, session)
@@ -153,5 +170,57 @@ impl Daemon {
         old.close().await;
         drop(active);
         Ok(service.logout(&token).await.is_ok())
+    }
+}
+
+impl Pending {
+    // A forwarded authorization link must not sign in a different device.
+    // The cloud also requires the private proof kept in this process.
+    fn listen(listener: tokio::net::TcpListener, service: Service, redemption: Redemption) -> Self {
+        use axum::{
+            Router,
+            extract::Query,
+            http::{StatusCode, header},
+            routing::get,
+        };
+        #[derive(serde::Deserialize)]
+        struct Receipt {
+            receipt: String,
+        }
+        let (sender, receipts) = tokio::sync::mpsc::channel(1);
+        let route = format!("/clumsies/{}", redemption.id);
+        let app = Router::new().route(
+            &route,
+            get(move |Query(body): Query<Receipt>| async move {
+                let result = if body.receipt.len() == 64
+                    && body.receipt.bytes().all(|b| b.is_ascii_hexdigit())
+                    && sender.try_send(body.receipt).is_ok()
+                {
+                    (StatusCode::OK, "已收到授权，请返回 Clumsies。")
+                } else {
+                    (StatusCode::BAD_REQUEST, "登录请求无效。")
+                };
+                (
+                    result.0,
+                    [
+                        (header::CACHE_CONTROL, "no-store"),
+                        (header::REFERRER_POLICY, "no-referrer"),
+                    ],
+                    result.1,
+                )
+            }),
+        );
+        let mut tasks = tokio::task::JoinSet::new();
+        tasks.spawn(async move {
+            let _ = axum::serve(listener, app)
+                .with_graceful_shutdown(tokio::time::sleep(std::time::Duration::from_secs(300)))
+                .await;
+        });
+        Self {
+            service,
+            redemption,
+            receipts,
+            _listener: tasks,
+        }
     }
 }

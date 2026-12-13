@@ -29,11 +29,11 @@ pub fn stdin(limit: usize) -> Result<String> {
     Ok(value)
 }
 
-pub fn password(piped: bool) -> Result<String> {
+pub fn code(piped: bool) -> Result<String> {
     if piped {
-        stdin(1024)
+        stdin(16)
     } else {
-        rpassword::prompt_password("Password: ").map_err(|_| invalid())
+        rpassword::prompt_password("邮箱验证码: ").map_err(|_| invalid())
     }
 }
 

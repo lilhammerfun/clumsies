@@ -38,7 +38,12 @@ pub fn home() -> io::Result<PathBuf> {
         None => dirs::data_local_dir()
             .ok_or_else(|| io::Error::other("missing local data directory"))?
             .join("Clumsies")
-            .join("Personal"),
+            // Keep local testing separate from the installed app's daemon and keychain item.
+            .join(if cfg!(debug_assertions) {
+                "Personal Dev"
+            } else {
+                "Personal"
+            }),
     };
     if !path.is_absolute() {
         return Err(io::Error::other("CLUMSIES_HOME must be absolute"));

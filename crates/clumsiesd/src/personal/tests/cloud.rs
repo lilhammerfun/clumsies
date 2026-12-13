@@ -6,17 +6,31 @@ use clumsies_memory::{
     experience::original_id,
     knowledge::{Change, Validity},
     record::Fact,
-    sync::Credentials,
+    sync::{EmailRequest, EmailVerification, Session},
 };
 use sqlx::PgPool;
 use testcontainers::{ImageExt, runners::AsyncRunner};
 use testcontainers_modules::postgres::Postgres;
 
-fn login(name: &str) -> Credentials {
-    Credentials {
-        username: name.into(),
-        password: format!("test password for {name}"),
-    }
+async fn login(
+    service: &Service,
+    inbox: &mut tokio::sync::mpsc::Receiver<String>,
+    email: &str,
+) -> Session {
+    let challenge = service
+        .send(EmailRequest {
+            email: email.into(),
+        })
+        .await
+        .unwrap();
+    let code = inbox.recv().await.unwrap();
+    service
+        .verify(EmailVerification {
+            id: challenge.id,
+            code,
+        })
+        .await
+        .unwrap()
 }
 async fn originals(lib: &Library, enabled: bool) {
     let mut settings = lib.db.settings().await.unwrap();
@@ -56,12 +70,29 @@ async fn cloud_round_trip_conflicts_privacy_deletion_and_late_device() {
     ))
     .await
     .unwrap();
+    let capture = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (sender, mut inbox) = tokio::sync::mpsc::channel(1);
+    let mail = server::Mail::local(capture.local_addr().unwrap().port()).unwrap();
+    let delivery = axum::Router::new().route(
+        "/emails",
+        axum::routing::post(
+            move |axum::Json(message): axum::Json<serde_json::Value>| async move {
+                let code = message["text"]
+                    .as_str()
+                    .unwrap()
+                    .split(|c: char| !c.is_ascii_digit())
+                    .find(|s| s.len() == 6)
+                    .unwrap();
+                sender.send(code.to_owned()).await.unwrap();
+            },
+        ),
+    );
+    let mail_task = tokio::spawn(async move { axum::serve(capture, delivery).await.unwrap() });
     let app = server::build_app(
         pool.clone(),
         server::SignIn {
-            passwords: true,
-            registration: true,
-            provider: None,
+            mail: Some(std::sync::Arc::new(mail)),
+            ..Default::default()
         },
     )
     .await
@@ -69,18 +100,14 @@ async fn cloud_round_trip_conflicts_privacy_deletion_and_late_device() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let service = Service::new(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let a = service.authenticate(true, login("alice")).await.unwrap();
-    let b = service
-        .authenticate(
-            false,
-            Credentials {
-                username: "ALICE".into(),
-                ..login("alice")
-            },
-        )
+    let a = login(&service, &mut inbox, "alice@example.org").await;
+    sqlx::query("UPDATE personal.email_sends SET sent_at=now()-interval '2 minutes'")
+        .execute(&pool)
         .await
         .unwrap();
-    let c = service.authenticate(true, login("bob")).await.unwrap();
+    let b = login(&service, &mut inbox, "ALICE@example.org").await;
+    let c = login(&service, &mut inbox, "bob@example.org").await;
+    mail_task.abort();
     assert_eq!(a.account, b.account);
     assert_ne!(a.account, c.account);
     assert_ne!(service.library(a.account), service.library(c.account));

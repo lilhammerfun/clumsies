@@ -5,51 +5,94 @@ import { invoke } from '@tauri-apps/api/core'
 import { SignIn } from './SignIn'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+const request = vi.mocked(invoke)
+const methods = { email: true, github: true, google: true }
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  vi.unstubAllGlobals()
 })
 
-test('注册前检查密码，拒绝后允许保留用户名重试', async () => {
-  const user = userEvent.setup()
-  const server = 'http://127.0.0.1:8080'
-  const done = vi.fn().mockResolvedValue(undefined)
-  const request = vi.mocked(invoke)
-  request.mockRejectedValueOnce({ message: '暂时无法访问服务器' }).mockResolvedValueOnce({})
-  render(<SignIn server={server} notice="" done={done} />)
-  await user.click(screen.getByRole('button', { name: '创建个人账号' }))
-  await user.type(screen.getByLabelText('用户名'), 'alice')
-  const password = screen.getByLabelText('密码')
-  const submit = () => user.click(screen.getByRole('button', { name: '创建并登录' }))
-  await user.type(password, 'short')
-  await submit()
-  expect(screen.getByRole('alert').textContent).toContain('15')
-  expect(request).not.toHaveBeenCalled()
-  await user.type(password, '-longer-password')
-  await submit()
-  expect((await screen.findByRole('alert')).textContent).toContain('暂时无法访问服务器')
-  expect(done).not.toHaveBeenCalled()
-  await submit()
-  expect(request).toHaveBeenLastCalledWith('memory', {
-    request: {
-      command: {
-        op: 'authenticate',
-        args: {
-          server,
-          register: true,
-          credentials: { username: 'alice', password: 'short-longer-password' },
-        },
-      },
+test('验证码首登，输错后保留邮箱，重试成功后才打开个人库', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
+  )
+  const user = userEvent.setup()
+  const done = vi.fn().mockResolvedValue(undefined)
+  request
+    .mockResolvedValueOnce(methods)
+    .mockResolvedValueOnce({ id: 'first', resend_after: 60 })
+    .mockRejectedValueOnce({ message: '验证码有误' })
+    .mockResolvedValueOnce({})
+  render(<SignIn notice="" done={done} />)
+  const email = await screen.findByLabelText('邮箱')
+  await user.type(email, 'user@example.org')
+  await user.click(screen.getByRole('button', { name: '发送验证码' }))
+  expect(request).toHaveBeenLastCalledWith('memory', {
+    request: { command: { op: 'send_email', args: { email: 'user@example.org' } } },
   })
-  await waitFor(() => expect(done).toHaveBeenCalledTimes(1))
-  expect(screen.queryByRole('alert')).toBeNull()
+  const otp = await screen.findByLabelText('验证码')
+  expect(document.activeElement).toBe(otp)
+  expect(screen.getByRole('button', { name: /秒后重发/ }).hasAttribute('disabled')).toBe(true)
+  await user.paste('012345')
+  await user.click(screen.getByRole('button', { name: '登录' }))
+  expect((await screen.findByRole('alert')).textContent).toContain('验证码有误')
+  expect(done).not.toHaveBeenCalled()
+  expect((email as HTMLInputElement).value).toBe('user@example.org')
+  await user.type(otp, '135790')
+  await user.click(screen.getByRole('button', { name: '登录' }))
+  expect(request).toHaveBeenLastCalledWith('memory', {
+    request: { command: { op: 'verify_email', args: { id: 'first', code: '135790' } } },
+  })
+  await waitFor(() => expect(done).toHaveBeenCalledOnce())
 })
 
-test('切换登录和注册时丢弃上一步填写的密码', async () => {
+test('更换邮箱丢弃之前的验证码，未配置的登录方式不展示', async () => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
   const user = userEvent.setup()
-  render(<SignIn server="https://memory.example" notice="" done={vi.fn()} />)
-  await user.type(screen.getByLabelText('密码'), 'do not reuse')
-  await user.click(screen.getByRole('button', { name: '创建个人账号' }))
-  expect(screen.queryByDisplayValue('do not reuse')).toBeNull()
+  request
+    .mockResolvedValueOnce({ ...methods, github: false })
+    .mockResolvedValueOnce({ id: 'before', resend_after: 60 })
+  render(<SignIn notice="" done={vi.fn()} />)
+  const email = await screen.findByLabelText('邮箱')
+  expect(screen.queryByText(/GitHub/)).toBeNull()
+  await user.type(email, 'one@example.org')
+  await user.click(screen.getByText('发送验证码'))
+  expect(await screen.findByLabelText('验证码')).toBeTruthy()
+  await user.clear(email)
+  expect(screen.queryByLabelText('验证码')).toBeNull()
+  expect(screen.getByText('发送验证码')).toBeTruthy()
+})
+
+test('获取登录方式失败可以重试，授权可取消并改用另一渠道', async () => {
+  const user = userEvent.setup()
+  request
+    .mockRejectedValueOnce({ message: '网络忙' })
+    .mockResolvedValueOnce(methods)
+    .mockResolvedValueOnce('id')
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce('second')
+    .mockResolvedValue(null)
+  render(<SignIn notice="" done={vi.fn()} />)
+  await user.click(await screen.findByText('重试'))
+  await user.click(await screen.findByText('使用 GitHub 登录'))
+  expect(request).toHaveBeenLastCalledWith('open_sign_in', { provider: 'github' })
+  await user.click(await screen.findByText('取消授权'))
+  expect(request).toHaveBeenLastCalledWith('memory', {
+    request: { command: { op: 'cancel_login', args: { id: 'id' } } },
+  })
+  await user.click(screen.getByText('使用 Google 登录'))
+  expect(request).toHaveBeenLastCalledWith('open_sign_in', { provider: 'google' })
 })

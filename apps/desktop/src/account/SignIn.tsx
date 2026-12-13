@@ -1,95 +1,232 @@
-import { ArrowRight, ChevronDown, ExternalLink } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
-import { authenticate, checkSignIn, openSignIn } from '../data/desktop'
+import { OTPInput, REGEXP_ONLY_DIGITS } from 'input-otp'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  cancelSignIn,
+  checkSignIn,
+  loginMethods,
+  openSignIn,
+  sendEmail,
+  verifyEmail,
+  type Methods,
+  type Provider,
+} from '../data/desktop'
 import { Brand, Failure, Loading } from '../shared/controls'
 
-export function SignIn({
-  server: initial,
-  done,
-  notice,
-}: {
-  server: string
-  done: () => Promise<void>
-  notice: string
-}) {
-  const [server, setServer] = useState(initial)
-  const [register, setRegister] = useState(false)
+const providers = [
+  { id: 'github', name: 'GitHub', mark: '/github-mark.svg' },
+  { id: 'google', name: 'Google', mark: '/google-mark.png' },
+] as const
+
+function Options({ done, methods }: { done: () => Promise<void>; methods: Methods }) {
+  const [email, setEmail] = useState('')
   const [challenge, setChallenge] = useState<string>()
-  const [pending, setPending] = useState(false)
+  const [code, setCode] = useState('')
+  const [remaining, setRemaining] = useState(0)
+  const field = useRef<HTMLInputElement>(null)
+  const [pending, setPending] = useState<'send' | 'verify' | Provider>()
+  const [browser, setBrowser] = useState<string>()
   const [error, setError] = useState<unknown>()
-  const busy = pending || !!challenge
+  const busy = !!pending || !!browser
 
   useEffect(() => {
     if (!challenge) return
+    field.current?.focus()
+    const timer = window.setInterval(() => setRemaining((value) => Math.max(0, value - 1)), 1000)
+    return () => window.clearInterval(timer)
+  }, [challenge])
+
+  useEffect(() => {
+    if (!browser) return
     let cancelled = false
     let timer: number
     const end = Date.now() + 300_000
     async function poll(id: string) {
       if (cancelled) return
       try {
-        if (Date.now() >= end) throw Error('登录链接已过期。请重新选择「通过浏览器登录」。')
+        if (Date.now() >= end) throw Error('授权已超时，请重新登录。')
         const account = await checkSignIn(id)
         if (cancelled) return
         if (account) await done()
-        else timer = window.setTimeout(() => void poll(id), 1800)
+        else timer = window.setTimeout(() => void poll(id), 1500)
       } catch (e) {
         if (!cancelled) {
-          setChallenge(undefined)
+          setBrowser(undefined)
           setError(e)
         }
       }
     }
-    timer = window.setTimeout(() => void poll(challenge), 1500)
+    timer = window.setTimeout(() => void poll(browser), 1000)
     return () => {
       cancelled = true
       window.clearTimeout(timer)
+      void cancelSignIn(browser).catch(() => {})
     }
-  }, [challenge, done])
+  }, [browser, done])
+
+  async function send() {
+    if (busy || remaining > 0) return
+    setError(undefined)
+    setPending('send')
+    try {
+      const result = await sendEmail(email.trim())
+      setCode('')
+      setChallenge(result.id)
+      setRemaining(result.resend_after)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setPending(undefined)
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const data = new FormData(event.currentTarget)
-    const username = String(data.get('username') ?? '').trim()
-    const password = String(data.get('password') ?? '')
+    if (!challenge) return send()
+    if (code.length !== 6) return
+    setPending('verify')
     setError(undefined)
-    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$/.test(username)) {
-      setError(
-        Error(
-          '用户名应为 3 到 32 个字符。请用英文字母或数字开头，其他位置也可以用点、下划线和短横线。',
-        ),
-      )
-      return
-    }
-    if (register && Array.from(password).length < 15) {
-      setError(Error('请设置至少 15 个字符的密码。'))
-      return
-    }
-    if (new TextEncoder().encode(password).length > 1024) {
-      setError(Error('密码太长了。请将密码缩短到 1024 字节以内。'))
-      return
-    }
-    setPending(true)
     try {
-      await authenticate(server.trim(), register, username, password)
+      await verifyEmail(challenge, code)
       await done()
     } catch (e) {
       setError(e)
+      setCode('')
+      window.requestAnimationFrame(() => field.current?.focus())
     } finally {
-      setPending(false)
+      setPending(undefined)
     }
   }
-  async function browser() {
-    setPending(true)
+
+  async function authorize(provider: Provider) {
+    if (busy) return
+    setPending(provider)
     setError(undefined)
     try {
-      setChallenge(await openSignIn(server.trim()))
+      setBrowser(await openSignIn(provider))
     } catch (e) {
       setError(e)
     } finally {
-      setPending(false)
+      setPending(undefined)
     }
   }
+  const enabled = providers.filter(({ id }) => methods[id])
+  return (
+    <>
+      {methods.email && (
+        <form onSubmit={submit} aria-busy={!!pending}>
+          <label htmlFor="signin-email" className="field-label">
+            邮箱
+          </label>
+          <input
+            id="signin-email"
+            type="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            required
+            maxLength={254}
+            disabled={busy}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              setChallenge(undefined)
+              setCode('')
+              setRemaining(0)
+              setError(undefined)
+            }}
+          />
+          {challenge && (
+            <>
+              <div className="code-header">
+                <label className="field-label" htmlFor="signin-code">
+                  验证码
+                </label>
+                <button disabled={busy || remaining > 0} type="button" onClick={() => void send()}>
+                  {remaining > 0 ? remaining + ' 秒后重发' : '重发验证码'}
+                </button>
+              </div>
+              <OTPInput
+                pushPasswordManagerStrategy="none"
+                id="signin-code"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                ref={field}
+                required
+                maxLength={6}
+                minLength={6}
+                pattern={REGEXP_ONLY_DIGITS}
+                disabled={busy}
+                value={code}
+                onChange={(value) => {
+                  setCode(value)
+                  setError(undefined)
+                }}
+                render={({ slots }) => (
+                  <div className="code-slots" aria-hidden="true">
+                    {slots.map((slot, i) => (
+                      <span key={i} className={slot.isActive ? 'active' : ''}>
+                        {slot.char}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              />
+              <small role="status">验证码已发送，10 分钟内有效。</small>
+            </>
+          )}
+          <button
+            className="btn primary"
+            disabled={busy || !email.trim() || (!!challenge && code.length !== 6)}
+          >
+            {pending === 'send'
+              ? '正在发送…'
+              : pending === 'verify'
+                ? '正在登录…'
+                : challenge
+                  ? '登录'
+                  : '发送验证码'}
+          </button>
+        </form>
+      )}
+      {methods.email && enabled.length > 0 && <div className="login-divider">或</div>}
+      {enabled.map(({ name, id, mark }) => (
+        <button key={id} className="btn" disabled={busy} onClick={() => void authorize(id)}>
+          <img src={mark} alt="" width="18" height="18" />
+          {pending === id ? '正在打开浏览器…' : '使用 ' + name + ' 登录'}
+        </button>
+      ))}
+      {browser && (
+        <div className="between">
+          <Loading>请在浏览器中完成授权</Loading>
+          <button className="text" onClick={() => setBrowser(undefined)}>
+            取消授权
+          </button>
+        </div>
+      )}
+      <Failure error={error} />
+      <small>首次登录自动注册。不同登录方式的记忆相互独立。</small>
+    </>
+  )
+}
+
+export function SignIn({ done, notice }: { done: () => Promise<void>; notice: string }) {
+  const [attempt, setAttempt] = useState(0)
+  const [methods, setMethods] = useState<Methods>()
+  const [failure, setFailure] = useState<unknown>()
+  useEffect(() => {
+    let active = true
+    loginMethods()
+      .then((value) => {
+        if (!value.email && !value.google && !value.github) throw Error('登录服务暂时不可用。')
+        if (active) setMethods(value)
+      })
+      .catch((e) => {
+        if (active) setFailure(e)
+      })
+    return () => {
+      active = false
+    }
+  }, [attempt])
   return (
     <main className="signin">
       <section className="welcome">
@@ -100,91 +237,34 @@ export function SignIn({
         <h1>让智能体记住你的偏好</h1>
         <p>在 Codex 里说过的偏好，换到 Claude Code 也能沿用。</p>
       </section>
-      <form className="auth" onSubmit={submit}>
-        <h2>{register ? '创建个人账号' : '登录 Clumsies'}</h2>
+      <section className="auth" aria-labelledby="signin-title">
+        <h2 id="signin-title">
+          <img src="/mark.svg" width="32" height="32" alt="" />
+          登录 Clumsies
+        </h2>
         {notice && (
           <p className="notice" role="status">
             {notice}
           </p>
         )}
-        <label className="field-label">
-          用户名
-          <input name="username" required autoComplete="username" maxLength={32} disabled={busy} />
-        </label>
-        <label className="field-label">
-          密码
-          <input
-            key={String(register)}
-            name="password"
-            type="password"
-            placeholder={register ? '至少 15 个字符' : undefined}
-            required
-            autoComplete={register ? 'new-password' : 'current-password'}
-            disabled={busy}
+        {methods ? (
+          <Options done={done} methods={methods} />
+        ) : failure ? (
+          <Failure
+            error={failure}
+            retry={() => {
+              setFailure(undefined)
+              setAttempt((n) => n + 1)
+            }}
           />
-        </label>
-        <details className="server-edit">
-          <summary>
-            <span>服务地址</span>
-            <span className="ellipsize">{server}</span>
-            <ChevronDown />
-          </summary>
-          <input
-            aria-label="服务地址"
-            inputMode="url"
-            spellCheck={false}
-            value={server}
-            disabled={busy}
-            onChange={(e) => setServer(e.target.value)}
-          />
-          <small>
-            如果个人服务运行在这台电脑上，请使用本机地址。连接其他电脑时，请填写以 https://
-            开头的地址。
-          </small>
-        </details>
-        <Failure error={error} />
-        {challenge ? (
-          <div className="between">
-            <Loading>请在浏览器中完成登录。</Loading>
-            <button className="btn" type="button" onClick={() => setChallenge(undefined)}>
-              取消
-            </button>
-          </div>
         ) : (
-          <button className="btn primary" type="submit" disabled={busy || !server.trim()}>
-            {pending
-              ? register
-                ? '正在创建账号…'
-                : '正在登录…'
-              : register
-                ? '创建并登录'
-                : '登录'}
-            <ArrowRight />
-          </button>
+          <div className="login-channels" role="status" aria-label="正在加载登录方式">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="login-skeleton" />
+            ))}
+          </div>
         )}
-        {!register && (
-          <button
-            className="btn"
-            type="button"
-            onClick={() => void browser()}
-            disabled={busy || !server.trim()}
-          >
-            <ExternalLink />
-            通过浏览器登录
-          </button>
-        )}
-        <button
-          className="text"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setError(undefined)
-            setRegister(!register)
-          }}
-        >
-          {register ? '已有账号，返回登录' : '创建个人账号'}
-        </button>
-      </form>
+      </section>
     </main>
   )
 }

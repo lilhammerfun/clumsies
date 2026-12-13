@@ -1,12 +1,12 @@
 //! Named operations shared by all local transports. Agent adapters expose
-//! only the host subset; passwords and tokens have no Debug implementation.
+//! only the host subset; codes and tokens have no Debug implementation.
 use super::{library::Query, settings::Settings};
 use clumsies_memory::{
     Id,
     experience::ObservationInput,
     knowledge::{Change, Meaning, Relation},
     recall::{Reference, Request},
-    sync::Credentials,
+    sync::{EmailRequest, EmailVerification, Provider},
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,13 +27,14 @@ pub struct Envelope {
 )]
 pub enum Command {
     Status,
-    Authenticate {
-        server: String,
-        register: bool,
-        credentials: Credentials,
-    },
+    LoginMethods,
+    SendEmail(EmailRequest),
+    VerifyEmail(EmailVerification),
     BrowserLogin {
-        server: String,
+        provider: Provider,
+    },
+    CancelLogin {
+        id: Id,
     },
     CompleteLogin {
         id: Id,

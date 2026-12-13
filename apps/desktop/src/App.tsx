@@ -59,13 +59,13 @@ function Session() {
     )
   const status = state.data
   const library = status.library
-  if (!library) return <SignIn server={status.server} notice={notice} done={signedIn} />
+  if (!library) return <SignIn notice={notice} done={signedIn} />
   return (
     <Personal key={library.account.library} library={library} status={status} refresh={refresh}>
       <Workspace
         signedOut={(revoked) =>
           setNotice(
-            revoked ? '' : '你已在这台电脑上退出登录。暂时无法确认个人服务是否已结束这次登录。',
+            revoked ? '' : '你已在这台电脑上退出登录。暂时无法确认云端会话是否已结束。',
           )
         }
       />

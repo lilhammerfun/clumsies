@@ -5,7 +5,7 @@ mod identity;
 
 pub use app::telemetry::init;
 pub use app::{
-    SignIn,
-    auth::{AuthError, DiscoveredOidcProvider, OidcIdentity, OidcIdentityProvider},
+    Mail, SignIn,
+    auth::{AuthError, DiscoveredOidcProvider, GitHub, IdentityProvider, VerifiedIdentity},
     build_app,
 };

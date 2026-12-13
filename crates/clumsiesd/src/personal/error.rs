@@ -64,10 +64,7 @@ impl Error {
                 "credentials",
                 "无法保存或读取登录信息。请检查系统是否允许 Clumsies 访问凭据存储。",
             ),
-            Self::Offline => (
-                "offline",
-                "无法连接个人服务。请确认服务已启动，并检查服务地址和网络连接。",
-            ),
+            Self::Offline => ("offline", "无法连接 Clumsies，请检查网络后重试。"),
             Self::Integrity => ("integrity", "无法确认记录是否完整，已停止读取。"),
             Self::Service(problem) => return problem.clone(),
             Self::Storage(_) | Self::Json(_) | Self::Io(_) => (

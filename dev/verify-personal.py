@@ -3,6 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import queue
+import re
+import threading
 from contextlib import contextmanager, nullcontext
 import json
 import os
@@ -43,7 +49,7 @@ def wait_for(message, check, seconds=30):
 
 def clean_environment():
     return {name: value for name, value in os.environ.items()
-            if not name.startswith(("CLUMSIES_", "DATABASE_URL", "PG", "RUST_LOG"))}
+            if not name.startswith(("CLUMSIES_", "DATABASE_URL", "RESEND_API_KEY", "PG", "RUST_LOG"))}
 
 
 @contextmanager
@@ -74,7 +80,64 @@ def identity_provider():
 
 
 @contextmanager
-def cloud(binary, home, issuer=None):
+def providers():
+    """Loopback-only email capture and GitHub endpoints. No external requests."""
+    inbox = queue.Queue()
+    authorizations = {}
+
+    class Fixture(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def reply(self, data):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(data).encode())
+
+        def do_GET(self):
+            uri = urllib.parse.urlsplit(self.path)
+            if uri.path == "/user":
+                assert self.headers["Authorization"] == "Bearer test-profile"
+                return self.reply({"id": 142, "login": "fixture-user"})
+            assert uri.path == "/login/oauth/authorize"
+            params = urllib.parse.parse_qs(uri.query)
+            assert params["client_id"] == ["local"] and params["code_challenge_method"] == ["S256"]
+            code = secrets.token_hex(20)
+            authorizations[code] = params
+            self.send_response(302)
+            self.send_header("Location", params["redirect_uri"][0] + "?" + urllib.parse.urlencode({
+                "code": code, "state": params["state"][0]}))
+            self.end_headers()
+
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/emails":
+                assert self.headers["Authorization"] == "Bearer local"
+                message = json.loads(body)
+                code = re.search(r"\b[0-9]{6}\b", message["text"]).group()
+                inbox.put((message["to"][0], code))
+                return self.reply({"id": secrets.token_hex(16)})
+            assert self.path == "/login/oauth/access_token"
+            form = urllib.parse.parse_qs(body.decode())
+            params = authorizations.pop(form["code"][0])
+            assert params["redirect_uri"] == form["redirect_uri"]
+            digest = hashlib.sha256(form["code_verifier"][0].encode()).digest()
+            assert base64.urlsafe_b64encode(digest).decode().rstrip("=") == params["code_challenge"][0]
+            return self.reply({"access_token": "test-profile"})
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server.server_port, inbox
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@contextmanager
+def cloud(binary, home, port_number, issuer=None):
     # Both the database and the server listen only on loopback. No Compose
     # project or existing volume is loaded, even if a developer has a .env.
     secret = secrets.token_urlsafe(28)
@@ -93,9 +156,10 @@ def cloud(binary, home, issuer=None):
         url = f"http://{address}"
         env = {**clean_environment(), "CLUMSIES_SERVER_ADDR": address,
                "DATABASE_URL": f"postgres://postgres:{secret}@{endpoint}/postgres"}
+        env.update(CLUMSIES_PUBLIC_ORIGIN=url, CLUMSIES_DEV_MAIL_PORT=str(port_number),
+                   CLUMSIES_DEV_GITHUB_PORT=str(port_number))
         if issuer:
-            env.update(CLUMSIES_OIDC_ISSUER=issuer, CLUMSIES_PUBLIC_ORIGIN=url,
-                       CLUMSIES_OIDC_CLIENT_ID="clumsies", CLUMSIES_OIDC_CLIENT_SECRET=secrets.token_hex(20))
+            env["CLUMSIES_DEV_GOOGLE_PORT"] = str(urllib.parse.urlsplit(issuer).port)
         with (home / "server.log").open("wb") as log:
             service = subprocess.Popen([binary / "clumsies-server"], env=env,
                                        stdout=log, stderr=log, cwd=home)
@@ -112,7 +176,7 @@ def cloud(binary, home, issuer=None):
 
             try:
                 wait_for("Cloud did not become ready", ready)
-                yield url
+                yield url, container
             finally:
                 service.terminate()
                 try:
@@ -230,22 +294,40 @@ class Device:
             cwd=self.path, capture_output=True, timeout=5).returncode != 0)
 
 
-def check_browser_login(binary, root, origin, issuer):
+def email_login(device, inbox, address):
+    with subprocess.Popen([device.cli, "--json", "login", "--email", address, "--code-stdin"],
+                          env=device.env, cwd=device.path, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+        try:
+            recipient, code = inbox.get(timeout=15)
+            assert recipient == address.lower()
+            result, error = process.communicate(code + "\n", timeout=30)
+            assert process.returncode == 0 and code not in error, error
+            return json.loads(result)
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
+def check_browser_login(binary, root, origin, issuer, provider):
     class OnlyLoopback(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
-            if urllib.parse.urlsplit(newurl).netloc not in allowed:
+            dest = urllib.parse.urlsplit(newurl)
+            if dest.netloc not in allowed and not (
+                    dest.scheme == "http" and dest.hostname == "127.0.0.1"
+                    and dest.path.startswith("/clumsies/")):
                 raise AssertionError("Unexpected identity redirect")
             return super().redirect_request(req, fp, code, msg, headers, newurl)
 
     allowed = {urllib.parse.urlsplit(url).netloc for url in (origin, issuer)}
     browser = urllib.request.build_opener(OnlyLoopback, urllib.request.ProxyHandler({}))
-    device = Device(binary, root / "browser-login", origin)
+    device = Device(binary, root / ("browser-" + provider), origin)
     try:
         expected = None
         for _ in range(2):
             with (root / "challenge").open("w", encoding="utf-8") as log:
                 process = subprocess.Popen(
-                    [device.cli, "login", "--browser"], cwd=device.path, env=device.env,
+                    [device.cli, "login", "--provider", provider], cwd=device.path, env=device.env,
                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log,
                     text=True, encoding="utf-8")
                 try:
@@ -259,7 +341,7 @@ def check_browser_login(binary, root, origin, issuer):
                     assert url.startswith(issuer + "/") and "code_challenge=" in url
                     with browser.open(url, timeout=10) as response:
                         assert response.status == 200
-                        assert response.geturl().startswith(origin + "/api/auth/oidc/callback?")
+                        assert urllib.parse.urlsplit(response.geturl()).path.startswith("/clumsies/")
                     result, _ = process.communicate(timeout=12)
                     assert process.returncode == 0
                 finally:
@@ -273,7 +355,8 @@ def check_browser_login(binary, root, origin, issuer):
             assert device.run("logout")["remote_revoked"]
     finally:
         device.stop()
-    print("PASS  Browser OIDC discovery, callback, redemption and identity on second sign-in")
+    print("PASS ", provider, "PKCE, loopback callback, redemption and second sign-in")
+    return expected
 
 
 def check_window(binary, root):
@@ -524,9 +607,13 @@ def check_feedback(device):
     print("PASS  Adoption and negative feedback increase the allowance once per answer (40/120/300)")
 
 
-def check_cloud(first, second, password, key, observation):
+def check_cloud(first, second, mail, key, observation):
     first.sync()
-    second.run("login", "tester", "--password-stdin", data=password)
+    inbox, container = mail
+    # Move the disposable fixture beyond its 60-second resend cooldown.
+    command("docker", "exec", container, "psql", "-U", "postgres", "-c",
+            "UPDATE personal.email_sends SET sent_at=now()-interval '2 minutes'")
+    email_login(second, inbox, "TESTER@example.org")
     second.sync()
     assert second.document(key)["fact"]["data"]["current"]["meaning"]["title"] == EXPECTED
     original = observation["event"]
@@ -576,7 +663,7 @@ def check_cloud(first, second, password, key, observation):
     assert "other" in (first.path / "codex" / "hooks.json").read_text()
     assert "--managed" not in (first.path / "codex" / "hooks.json").read_text()
     first.run("logout")
-    first.run("register", "separate", "--password-stdin", data=password)
+    email_login(first, inbox, "separate@example.org")
     assert not first.run("list", "experiences")["items"]
     assert not first.run("list")["items"]
     print("PASS  Protected originals, irreversible release, deletion, disconnect and account isolation")
@@ -662,21 +749,23 @@ def main():
         if args.offline:
             return
         provider = identity_provider() if args.oidc else nullcontext(None)
-        with provider as issuer, cloud(binary, root, issuer) as url:
+        with provider as issuer, providers() as (number, inbox), cloud(binary, root, number, issuer) as (url, container):
+            github = check_browser_login(binary, root, url, f"http://127.0.0.1:{number}", "github")
             if issuer:
-                check_browser_login(binary, root, url, issuer)
+                google = check_browser_login(binary, root, url, issuer, "google")
+                assert github != google
             first = Device(binary, root / "device-a", url)
             second = Device(binary, root / "device-b", url)
             # These are two independent libraries on the executing OS.
-            password = secrets.token_urlsafe(26)
             try:
-                account = first.run("register", "tester", "--password-stdin", data=password)
+                account = email_login(first, inbox, "tester@example.org")
+                assert account["library"] != github
                 assert not first.run("list")["items"]
                 memory, event = check_hosts(first, account["library"])
                 check_replay(first, account["library"])
                 check_permissions(first)
                 check_feedback(first)
-                check_cloud(first, second, password, memory, event)
+                check_cloud(first, second, (inbox, container), memory, event)
                 check_repetition(first)
                 check_analysis_grant(first)
             finally:

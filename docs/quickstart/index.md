@@ -1,51 +1,46 @@
----
-title: Quickstart
-description: Select team knowledge, use it with Codex, propose an update, and publish it through human review.
-prev: false
-next:
-  text: Create a project
-  link: /quickstart/create-project
----
-# Use and update team Memory with Codex
+# Install Clumsies and create a memory
 
-This tutorial follows an existing **Deployment rollback checklist** at `deployment-rollback.md`. You will select it for a **Payments** project, let Codex use it in `clumsies-demo`, ask Codex to propose an improvement, and publish the proposal through human review.
+Install the desktop app and sign in to connect your agents. Memories can sync between your devices. Original conversations stay on this device by default. The desktop interface is currently in Chinese.
 
-The final check happens back in Codex: read the Memory again and confirm that the published change is present.
+## Install the desktop app
 
-## Before you start
+The desktop app runs on macOS, Windows and Linux. [Download Clumsies](https://clumsies.ai/?lang=en#downloads), then sign in with an email code, Google or GitHub. First sign-in creates your personal library. Use the same method and account on every device.
 
-**WIP:** check [Get the App](/quickstart/install) for current availability, then [Connect to your organization](/quickstart/connect). Installation and sign-in come before the five tutorial steps.
+## Create a personal library
 
-You need a signed-in organization account, a practice repository named `clumsies-demo`, and Codex. Project creation covers repository binding; the Codex page explains how the managed integration supplies Memory to a task.
+Open Clumsies and choose a sign-in method. The first successful sign-in creates an empty personal library.
 
-The organization must already have a published `deployment-rollback.md`. It is an example used by these docs, **not built-in sample content**. If the organization has no suitable Memory, complete [step 1: create a Project](/quickstart/create-project), then follow [Create and publish a Memory](/guides/create-memory) with an authorized reviewer before continuing to step 2. Selecting an existing Memory adds its reference to the Project; it does not make a separate editable copy.
+- **Email**. Enter your address, select **发送验证码** (send code), enter the six digits and select **登录** (sign in).
+- **Google or GitHub**. Choose the provider, authorize in the browser on this computer and return to Clumsies.
 
-## Who does each part?
+Use the same method each time. Signing in with an email code and with Google opens separate libraries even if the addresses match.
 
-| Operation | Required role |
-| --- | --- |
-| Create a Project | An organization member; the creator becomes its Project admin |
-| Select organization Memory for the Project | A Project admin or an organization owner/admin |
-| Publish a Review | An organization owner/admin |
+## Teach a preference
 
-If another person will publish the Review, arrange that handoff before the final step. Working in Codex does not grant additional organization permissions.
+1. Choose **开始接入** and [connect Codex or Claude Code](../guides/agent-runtime). To share preferences between them, connect both.
+2. In a new conversation, say “Always use a table first when comparing options.” Open **画像** (portrait) and select the new preference. Choose **查看原话** to read your original message.
+3. Start another conversation or switch to the other connected app. Ask it to compare local and cloud backups. Open **经历** (experiences), select the new request and expand **检索记录** (recall history). This shows what Clumsies offered. Check the answer to see how the agent used it.
 
-## Follow these five steps
+## Correct the result
 
-| Step | What you do | Result to check |
-| --- | --- | --- |
-| 1. [Create a project](/quickstart/create-project) | Create Payments and bind `clumsies-demo` | The repository is associated with the intended Project |
-| 2. [Select Memory](/quickstart/select-memory) | Select the existing organization checklist | The Project includes the shared document |
-| 3. [Use it with Codex](/quickstart/use-with-agent) | Start a task that needs the checklist | Codex retrieves and reads the relevant Memory |
-| 4. [Ask Codex to propose an update](/quickstart/update-memory) | Explicitly request a change to that Memory | A Draft contains the proposed edit; the organization version is unchanged |
-| 5. [Review and publish](/quickstart/review-and-publish) | A person submits Review, an authorized reviewer publishes, then Codex reads again | The shared version contains the change and Codex can retrieve it |
+Open the preference in **记忆** (memories) and choose **更正**. Ask the agent to explain constraints before presenting the table. Review the guidance and scope, then choose **保存更正**. Future matches use the new version. You can still see the earlier version in **版本记录** and read the original message under **当时的对话**.
 
-Codex handles retrieval and reading as part of the task. You do not need to write MCP requests to follow this tutorial. A normal coding request also does not authorize changing team Memory; step 4 makes that instruction explicit.
+## Use a second computer
 
-`deployment-rollback.md` is a Memory path, not a file to copy into the practice repository. Keep the same Project, repository, and Memory throughout the tutorial.
+Sign in with the same method and account on both devices. Enable **设置 → 账号与同步 → 同步个人记忆** and authorize agents separately on the new device. [Check synchronization](../server).
 
-## What you should understand afterward
+## Run a source build
 
-You should be able to explain why selecting Memory does not copy it, why a saved Draft is not yet a shared update, and why publication requires a person's Review decision. For the design behind these actions, continue with [End-to-end flows](/flows) and [Core data structures](/data-model).
+Install rustup, Bun 1.3.5, Docker with Compose v2 and the [native Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). In the repository root run the following commands. The script creates a development PostgreSQL instance when `DATABASE_URL` is unset. Without Resend credentials it also prints a **Local development inbox** link. Send a code to a test address and refresh that page to read it.
 
-Begin with [Create a project](/quickstart/create-project). For a single recurring task, use [Task guides](/guides/).
+```sh
+bun install --frozen-lockfile
+bun run dev:server
+```
+
+In a second terminal at the same root, verify the response includes `ok`, then start the desktop.
+
+```sh
+curl -fsS http://127.0.0.1:8080/health
+bun run dev
+```

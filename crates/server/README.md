@@ -1,124 +1,80 @@
-# Server code organization
+# Personal account and synchronization service
 
-The backend is one Rust crate. Business resources live under `src/app/`; HTTP
-paths do not determine the directory hierarchy. Organization membership belongs
-to `organization`, project membership belongs to `project`, and a memory's
-organization or project scope does not create another copy of the resource.
+`clumsies-server` is the Axum service for personal accounts. It uses PostgreSQL 16. The client keeps its own HawDB and performs recall locally. A request cannot use a supplied account identifier to select another library.
 
-```text
-src/
-├── main.rs                  # CLI dispatch
-├── bootstrap.rs             # Configuration, connections, listener and shutdown
-├── config.rs                # Validated process configuration
-├── state.rs                 # Dependencies shared by handlers
-├── routes.rs                # Resource router assembly and authorization groups
-├── http.rs                  # HTTP preconditions and error responses
-├── middleware.rs            # Authentication and security headers
-├── telemetry.rs             # Request IDs and tracing
-├── dto.rs                   # The shared deletion response
-├── pagination.rs            # Shared page parameters and page metadata
-├── identity.rs              # Random IDs and secret hashing
-├── error.rs                 # Errors shared across resource operations
-├── app/
-│   ├── mod.rs               # build_app: the production Router constructor
-│   ├── auth/                # Login, current user and sessions; oidc.rs is its adapter
-│   ├── installation/        # First-run setup
-│   ├── organization/        # Organization settings and members
-│   ├── project/             # Projects and project members
-│   ├── memory/              # Memory content and organization selections
-│   ├── bundle/              # Personal memory bundles
-│   ├── commit/              # Snapshots, history and references
-│   ├── draft/               # Drafts, operation batches and reconciliation
-│   ├── review/              # Review, decisions and publication
-│   ├── inbox/               # Personal notifications and versioned receipts
-│   ├── token/               # Administrator token management
-│   ├── audit_event/         # Administrator audit feed
-│   └── health/              # Dependency status
-├── infra/
-│   └── database.rs          # PostgreSQL pool construction and SQL migrations
-└── maintenance/
-    └── project_authority.rs # Explicit legacy-data maintenance command
-```
-
-Within a resource, add a file only when that responsibility exists:
-
-| File | Responsibility |
-| --- | --- |
-| `mod.rs` | Declare the resource and its deliberately exposed interface. |
-| `routes.rs` | Register paths and methods in the public, authenticated or organization-administrator group. |
-| `handler.rs` | Extract HTTP input, obtain the principal, check preconditions and construct responses. |
-| `dto.rs` | Request bodies, query parameters and response shapes. A shared shape has one definition. |
-| `service.rs` | Application operations, authorization checks and transaction ownership. |
-| `repository.rs` | Private SQL queries, row decoding and database locking operations. |
-| `model.rs` | Internal state, pure validation and reconciliation calculations. |
-| `error.rs` | Resource-specific errors where an independent error boundary exists. |
-
-Handlers call resource operations rather than a shared `ServerRepository`.
-Services take concrete dependencies such as `&PgPool`; the stateful authentication
-and installation services retain their provider/configuration state. Database
-access does not need a repository trait for its single implementation.
-
-Resource operations enforce their authorization policy before changing state.
-Handlers do not perform a separate permission check that another caller could
-omit. A direct service regression test verifies both rejected writes and the
-absence of audit side effects, then verifies project-local administrator access.
-`service` and `repository` modules are private; `mod.rs` exposes the operations
-needed by callers, with transaction participants restricted to the crate.
-
-Cross-resource publication and reconciliation must use the caller's transaction.
-The resource interface explicitly exposes the required transaction participants;
-simple typed persistence operations can be re-exported without a forwarding
-function. SQL row types and row-decoding helpers stay in repositories. Only the
-outer operation begins and commits the
-transaction. In particular, `CommitOutcome` preserves the existing behavior that
-persists a reconciliation candidate before reporting a conflict to the client.
-
-Route groups preserve authorization semantics. `/api/v1/admin/projects/{id}` is
-authenticated and checked against project permissions in the resource operation;
-the `/admin` prefix alone does not imply an organization-administrator gate.
-
-The OIDC HTTP client belongs to `auth/oidc.rs` because authentication is its only
-consumer. PostgreSQL connection and migration code lives in `infra/database.rs`.
-`config.rs` parses deployment credentials and redirect settings; `bootstrap.rs`
-performs provider discovery and supplies the configured dependencies. Service
-constructors receive explicit values and do not read environment variables.
-The legacy authority migration remains an explicit, plan-hash-guarded CLI command;
-it does not run during normal startup or an HTTP request. There are no background
-business workers to configure in the current server.
-
-## Verification
-
-`build_app(pool, auth, installation)` builds the production Router without reading
-environment variables, connecting to a database, binding a port or spawning tasks.
-Both server API tests and daemon/server TCP scenarios use this constructor.
-
-Server API and SQL scenarios use real PostgreSQL containers. Each scenario owns
-its pool and container, discovers the Docker host and mapped port, and explicitly
-closes/removes them with `TestPostgres::shutdown`. Container drop remains the
-fallback if a scenario panics. The Router itself does not own a background task.
-Daemon/server TCP scenarios use a shared `TestServer` that owns the listener task,
-pool, and database container; its shutdown signals graceful draining and awaits
-the task before removing the database. The OIDC adapter has separate HTTP protocol tests; API scenarios use the existing
-narrow identity-provider substitute. Test response bodies have a finite limit.
+## Start from the repository root
 
 ```sh
-cargo fmt --all --check
-cargo clippy -p server --all-targets -- -D warnings
-RUSTDOCFLAGS='-D warnings' cargo doc -p server --no-deps --document-private-items
-cargo test -p server
-cargo test -p clumsiesd --test server_integration
-cargo test --workspace
+bun run dev:server
 ```
 
-Docker is required for database scenarios. A missing Docker service is a test
-failure, not a skipped successful run. Route registration still supplies the
-operation metadata used to compare all registered paths/methods against the
-public and administrator OpenAPI contracts.
+By default the development script starts a dedicated PostgreSQL instance, binds the API to loopback and prints a temporary local inbox URL. Send to a test address, then refresh that page to read the latest code. It only starts a capture inbox with the default development database and no mail credentials. An explicit `DATABASE_URL` uses that database and requires configured authentication. Keep development databases separate from live accounts.
 
-The selection/review concurrency scenario waits until PostgreSQL reports the
-operation blocked on the held advisory lock, then releases the transaction. It
-uses a bounded deadline rather than treating a fixed sleep as proof of contention.
+## Hosted service credentials
 
-The server denies missing public/private documentation and missing `# Errors`
-sections, including private functions. CI runs all-target Clippy, strict private
-API documentation, and the workspace tests, which include server doctests.
+Supply these settings to the API process only. The packaged client uses `https://app.clumsies.ai`. Credentials belong to Clumsies and must never be bundled in the app or the website.
+
+| Method | Server settings | Provider configuration |
+| --- | --- | --- |
+| Email | `RESEND_API_KEY`, `CLUMSIES_EMAIL_FROM`, `CLUMSIES_EMAIL_CODE_SECRET` | Use a sender on a verified Resend domain. Generate a separate signing secret with `openssl rand -hex 32` and share it across replicas |
+| Google | `CLUMSIES_GOOGLE_CLIENT_ID`, `CLUMSIES_GOOGLE_CLIENT_SECRET` | Web application redirect URI `https://app.clumsies.ai/api/auth/google/callback` |
+| GitHub | `CLUMSIES_GITHUB_CLIENT_ID`, `CLUMSIES_GITHUB_CLIENT_SECRET` | OAuth App callback `https://app.clumsies.ai/api/auth/github/callback` |
+
+Callbacks use `CLUMSIES_PUBLIC_ORIGIN`. Register separate development clients for loopback callbacks. An incomplete method prevents startup. Omit an entire group to disable a method. At least one method is required. Before releasing, check all three capabilities and complete a sign-in for each channel.
+
+```sh
+curl -i http://127.0.0.1:8080/health
+curl -fsS http://127.0.0.1:8080/v1/session/methods
+docker compose ps
+```
+
+Readiness checks connectivity to PostgreSQL. A healthy service returns 200, a version and a request ID. The service logs go to the invoking terminal or `docker compose logs --tail 80 server`. Keep `/metrics` private.
+
+## Check the hosted personal API
+
+Use the public endpoints to verify routing after a release. Both responses should be HTTP 200. Check the version in the first response and look for `true` under `email`, `google` and `github` in the second.
+
+```sh
+curl -fsS https://app.clumsies.ai/health
+curl -fsS https://app.clumsies.ai/v1/session/methods
+```
+
+The shared gateway routes the personal session endpoints, sync, health and the two provider callbacks to `personal-api:8080`. The earlier service retains its other paths, including `/api/v1/admin/health` and `/login/oauth2/code/oidc`. Preserve these routes when changing the shared gateway. Keep the personal database on its own network and volume. A backup of the earlier database does not include personal libraries.
+
+Run the following on the API host. The personal service and its credentials live under `/opt/clumsies-personal`. Check that both containers are healthy. Review logs by request ID without recording codes, access tokens or callback query strings.
+
+```sh
+cd /opt/clumsies-personal
+docker compose ps
+docker compose logs --tail 80 personal-api
+```
+
+Send login mail from `Clumsies <login@auth.clumsies.ai>` using a Resend key restricted to sending from `auth.clumsies.ai`. Keep the signing secret independent of the delivery key. To test delivery without creating an account, request a code for `delivered@resend.dev` and check the delivery event in Resend. Only verification creates an account.
+
+## HTTP contract
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /v1/session/methods` | Report availability of email, Google and GitHub |
+| `POST /v1/session/email/send` | Send a six-digit code and return a challenge ID and resend delay |
+| `POST /v1/session/email/verify` | Exchange the ID and code for a session. Create the library on first use |
+| `POST /v1/session/browser` | Start Google or GitHub authorization for the daemon's loopback port |
+| `GET /api/auth/{provider}/callback` | Claim state for the selected provider and return a single-use receipt to loopback |
+| `POST /v1/session/redeem` | Exchange the daemon's secret proof and the browser receipt for a session |
+| `POST /v1/session/logout` | Revoke the bearer session |
+| `POST /v1/sync` | Exchange a device's authorized changes and acknowledge its cursor |
+| `GET /health`, `GET /metrics` | Database readiness and operational metrics |
+
+The daemon keeps the session token. The service stores its digest and a 30-day expiration. The [wire types](../memory/src/sync.rs) define each exchange, including the device ID, cursor, original-content policy and up to 40 changes. The body limit is 4 MiB and each serialized document is limited to 1 MiB. A single owner transaction checks expected versions, writes accepted changes and returns acknowledgments, conflicts and deltas. A cursor acknowledges data already committed at the device.
+
+The service initializes a separate `personal` schema. A verified issuer and subject retain their previous binding. An email-code account is keyed separately by normalized address. Signing in never merges independent identities. Username-only accounts can no longer sign in after logout or expiry. Preserve the underlying records and plan verified recovery before upgrading any service with such accounts. Earlier content and memberships are outside the new library. Back up the database and verify credential behavior against a copy before changing an existing deployment.
+
+## Test with disposable data
+
+```sh
+cargo test --locked -p server -- --include-ignored --test-threads=1
+cargo test --locked -p clumsiesd --lib personal::tests::cloud -- --ignored --test-threads=1
+python3 dev/verify-personal.py --oidc
+```
+
+These tests require Docker. When using a non-default Unix socket, export `DOCKER_HOST="$(docker context inspect --format '{{.Endpoints.docker.Host}}')"` for the Rust test containers. The acceptance script creates its own local database, server, host files and device directories.

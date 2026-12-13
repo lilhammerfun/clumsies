@@ -101,12 +101,7 @@ async fn run(command: Action) -> Result<Value> {
     let current = status(&client).await?;
     let command = match command {
         Action::Status => return encoded(current),
-        Action::Register { username, options } => {
-            return account::login(&client, current.server, options, Some(username), true).await;
-        }
-        Action::Login {
-            username, options, ..
-        } => return account::login(&client, current.server, options, username, false).await,
+        Action::Login { options } => return account::login(&client, options).await,
         Action::Logout => {
             let account = current.library.map(|l| l.account.library);
             let revoked = call(&client, account, Command::Logout).await?;

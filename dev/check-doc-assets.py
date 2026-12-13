@@ -53,7 +53,10 @@ def main():
         print("Documentation asset checks: self-test passed")
         return
     root = Path(__file__).resolve().parent.parent
-    readmes = [root / path for path in ("README.md", "README.zh-CN.md", "apps/macos/README.md", "crates/server/README.md")]
+    readmes = [root / path for path in ("README.md", "README.zh-CN.md", "crates/server/README.md")]
+    for source in (root / "site/index.html", root / "docs/server.md", root / "docs/zh/server.md"):
+        if re.search(r"/downloads/[^\s\"]*_server_", source.read_text(encoding="utf-8")):
+            sys.exit(f"{source.relative_to(root)}: only desktop installers belong in public downloads")
     site = root / "site"
     sources = readmes + sorted(site.rglob("*.html")) + sorted(site.rglob("*.css"))
     missing = []

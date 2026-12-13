@@ -9,9 +9,51 @@ pub const MAX_BATCH_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Credentials {
-    pub username: String,
-    pub password: String,
+pub struct EmailRequest {
+    pub email: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct EmailChallenge {
+    pub id: Id,
+    pub resend_after: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmailVerification {
+    pub id: Id,
+    pub code: String,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    Google,
+    Github,
+}
+
+impl Provider {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Google => "google",
+            Self::Github => "github",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserRequest {
+    pub provider: Provider,
+    pub port: u16,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Methods {
+    pub email: bool,
+    pub google: bool,
+    pub github: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -90,5 +132,6 @@ pub struct BrowserSignIn {
 #[serde(deny_unknown_fields)]
 pub struct Redemption {
     pub id: Id,
+    pub receipt: Option<String>,
     pub proof: String,
 }

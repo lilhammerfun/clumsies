@@ -68,9 +68,11 @@ textarea::placeholder {
 .auth {
   display: flex;
   flex-direction: column;
-  gap: 17px;
+  gap: 11px;
   padding: clamp(23px, 3.3vw, 44px);
-  width: clamp(337px, 35vw, 420px);
+  width: min(100%, clamp(337px, 35vw, 420px));
+  flex-shrink: 0;
+  margin-block: auto;
   background: #ffffffdc;
   box-shadow:
     var(--card),
@@ -79,9 +81,13 @@ textarea::placeholder {
   border-radius: 25px;
 }
 .auth h2 {
-  font-size: 23px;
+  font-size: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   letter-spacing: -0.5px;
-  margin-bottom: 5px;
+  margin-bottom: 10px;
 }
 .auth .btn {
   font-size: 14px;
@@ -97,35 +103,69 @@ textarea::placeholder {
   justify-content: flex-start;
   text-align: left;
 }
-.server-edit {
-  font-size: 13px;
-  color: var(--muted);
-  margin: 1px 0 4px;
-}
-.server-edit summary {
+.auth form,
+.login-channels {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  align-items: center;
   gap: 10px;
-  padding: 3px 0;
 }
-.server-edit summary span:nth-child(2) {
-  text-align: right;
-  direction: rtl;
-  unicode-bidi: plaintext;
+.auth small,
+.auth .notice {
+  font-size: 12px;
+  text-align: center;
+  color: var(--muted);
 }
-.server-edit svg {
-  width: 15px;
+.auth .code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-.server-edit input {
-  margin: 10px 0;
-  color: var(--text);
+.auth .code-header button {
+  font-size: 12px;
+  color: var(--accent);
 }
-.server-edit[open] svg {
-  transform: rotate(180deg);
+.code-slots {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
 }
-.server-edit summary::-webkit-details-marker {
-  display: none;
+.code-slots span {
+  height: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: white;
+}
+.code-slots .active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #6254cc14;
+}
+.login-divider {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 2px;
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+.auth .loading {
+  padding: 4px;
+  font-size: 13px;
+}
+.login-skeleton {
+  height: 42px;
+  border-radius: 10px;
+  background: var(--accent-bg);
 }
 .backdrop {
   position: fixed;

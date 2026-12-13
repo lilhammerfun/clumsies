@@ -39,6 +39,9 @@ pub struct Daemon {
 struct Pending {
     service: Service,
     redemption: Redemption,
+    receipts: tokio::sync::mpsc::Receiver<String>,
+    // Dropping the pending login closes its loopback listener.
+    _listener: JoinSet<()>,
 }
 
 struct Active {
@@ -83,8 +86,18 @@ impl Daemon {
 
     async fn initialize(root: PathBuf) -> Result<Self> {
         let credentials = credentials::for_root(&root);
-        let server =
-            std::env::var("CLUMSIES_SERVER_URL").unwrap_or_else(|_| "http://127.0.0.1:8080".into());
+        let default = if cfg!(debug_assertions) {
+            "http://127.0.0.1:8080"
+        } else {
+            "https://app.clumsies.ai"
+        };
+        let server = std::env::var("CLUMSIES_SERVER_URL").unwrap_or_else(|_| default.into());
+        let url = super::http::endpoint(&server)?;
+        if url.as_str() != "https://app.clumsies.ai/"
+            && !(url.host_str() == Some("127.0.0.1") && url.path() == "/")
+        {
+            return Err(Error::Denied);
+        }
         let app = Self {
             root,
             credentials,
@@ -94,10 +107,10 @@ impl Daemon {
             active: RwLock::new(None),
         };
         if let Some(stored) = app.vault(|v| v.load()).await? {
-            if stored.expires_at > now() {
-                app.activate(stored, false).await?;
-            } else {
+            if stored.expires_at <= now() {
                 app.vault(|v| v.clear()).await?;
+            } else if stored.server_url == app.server {
+                app.activate(stored, false).await?;
             }
         }
         Ok(app)
@@ -146,12 +159,20 @@ impl Daemon {
                     library,
                 })
             }
-            Command::Authenticate {
-                server,
-                register,
-                credentials,
-            } => json(self.password(&server, register, credentials).await?),
-            Command::BrowserLogin { server } => json(self.browser(&server).await?),
+            Command::LoginMethods => json(Service::new(&self.server)?.methods().await?),
+            Command::SendEmail(input) => {
+                self.require_signed_out().await?;
+                json(Service::new(&self.server)?.send(input).await?)
+            }
+            Command::VerifyEmail(input) => json(self.verify(input).await?),
+            Command::BrowserLogin { provider } => json(self.browser(provider).await?),
+            Command::CancelLogin { id } => {
+                let mut login = self.login.lock().await;
+                if login.as_ref().is_some_and(|v| v.redemption.id == id) {
+                    *login = None;
+                }
+                json(())
+            }
             Command::CompleteLogin { id } => json(self.complete(id).await?),
             Command::Logout => json(self.logout(library).await?),
             command => {

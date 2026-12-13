@@ -17,8 +17,6 @@ pub(super) enum Error {
     Unauthorized,
     /// Deployment policy disallows an authentication method.
     Forbidden,
-    /// Registration name is reserved.
-    NameTaken,
     /// A cursor cannot be applied to this account.
     Cursor,
     /// A serialized request cannot be completed now.
@@ -42,8 +40,6 @@ impl From<sqlx::Error> for Error {
 impl From<AuthError> for Error {
     fn from(value: AuthError) -> Self {
         match value {
-            AuthError::InvalidRequest(_) => Self::Input,
-            AuthError::RateLimited => Self::Busy,
             AuthError::ProviderInvalid(_)
             | AuthError::ProviderCodeExchangeFailed(_)
             | AuthError::EmailNotVerified => Self::Unauthorized,
@@ -57,7 +53,6 @@ impl IntoResponse for Error {
             Self::Input => (StatusCode::BAD_REQUEST, "invalid"),
             Self::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
-            Self::NameTaken => (StatusCode::CONFLICT, "name_taken"),
             Self::Cursor => (StatusCode::CONFLICT, "cursor"),
             Self::Busy => (StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
             Self::Unavailable => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),

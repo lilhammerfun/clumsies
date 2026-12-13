@@ -1,7 +1,7 @@
 //! OIDC discovery, token exchange, and identity verification for auth resources.
 
 use super::AuthError;
-use super::OidcIdentity;
+use super::VerifiedIdentity;
 use async_trait::async_trait;
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
 use openidconnect::{
@@ -11,7 +11,6 @@ use openidconnect::{
     SignatureVerificationError, TokenResponse as _, reqwest,
 };
 use std::sync::RwLock;
-use url::Url;
 
 /// Maximum duration allowed to establish a provider HTTP connection.
 const OIDC_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
@@ -30,7 +29,7 @@ type DiscoveredCoreClient = CoreClient<
 
 /// Protocol boundary used by login operations to authorize and verify external identities.
 #[async_trait]
-pub trait OidcIdentityProvider: Send + Sync {
+pub trait IdentityProvider: Send + Sync {
     /// Build the provider authorization request with state, nonce, PKCE, and an optional login
     /// hint.
     ///
@@ -58,7 +57,7 @@ pub trait OidcIdentityProvider: Send + Sync {
         code: &str,
         nonce: &str,
         provider_pkce_verifier: &str,
-    ) -> Result<OidcIdentity, AuthError>;
+    ) -> Result<VerifiedIdentity, AuthError>;
 }
 
 /// Reused OIDC transport, discovery metadata, and refreshable verification keys.
@@ -177,7 +176,7 @@ async fn discover_oidc_client(
 }
 
 #[async_trait]
-impl OidcIdentityProvider for DiscoveredOidcProvider {
+impl IdentityProvider for DiscoveredOidcProvider {
     fn authorization_url(
         &self,
         provider_state: &str,
@@ -209,7 +208,7 @@ impl OidcIdentityProvider for DiscoveredOidcProvider {
         code: &str,
         nonce: &str,
         provider_pkce_verifier: &str,
-    ) -> Result<OidcIdentity, AuthError> {
+    ) -> Result<VerifiedIdentity, AuthError> {
         let client = self.client()?;
         let response = client
             .exchange_code(AuthorizationCode::new(code.to_owned()))
@@ -260,27 +259,18 @@ impl OidcIdentityProvider for DiscoveredOidcProvider {
                 ));
             }
         }
-        let email = claims
-            .email()
-            .map(|email| email.as_str().to_owned())
-            .ok_or(AuthError::EmailNotVerified)?;
+        if claims.email_verified() != Some(true) || claims.email().is_none() {
+            return Err(AuthError::EmailNotVerified);
+        }
         let display_name = claims
             .name()
             .and_then(|claim| claim.get(None))
             .map(|name| name.as_str().to_owned())
             .filter(|name| !name.trim().is_empty());
-        let avatar_url = claims
-            .picture()
-            .and_then(|claim| claim.get(None))
-            .map(|picture| picture.as_str().to_owned())
-            .filter(|value| Url::parse(value).is_ok_and(|url| url.scheme() == "https"));
-        Ok(OidcIdentity {
+        Ok(VerifiedIdentity {
             issuer: self.issuer.clone(),
             subject: claims.subject().as_str().to_owned(),
-            email,
-            email_verified: claims.email_verified().unwrap_or(false),
             display_name,
-            avatar_url,
         })
     }
 }

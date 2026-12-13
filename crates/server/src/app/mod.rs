@@ -7,7 +7,8 @@ mod metrics;
 mod sync;
 pub(crate) mod telemetry;
 
-use auth::{OidcIdentityProvider, password};
+pub use account::email::Mail;
+use auth::IdentityProvider;
 use axum::{
     Router,
     extract::State,
@@ -20,12 +21,12 @@ use std::sync::Arc;
 /// Methods available to clients of this deployment.
 #[derive(Clone, Default)]
 pub struct SignIn {
-    /// Allow username and password authentication.
-    pub passwords: bool,
-    /// Allow unrecognized people to create an empty account.
-    pub registration: bool,
-    /// Optional verified OpenID Connect client.
-    pub provider: Option<Arc<dyn OidcIdentityProvider>>,
+    /// Resend credentials and signing key.
+    pub mail: Option<Arc<Mail>>,
+    /// GitHub OAuth client.
+    pub github: Option<Arc<dyn IdentityProvider>>,
+    /// Google OpenID Connect client.
+    pub google: Option<Arc<dyn IdentityProvider>>,
 }
 
 /// Shared dependencies plus the credential capabilities of this database.
@@ -33,32 +34,24 @@ pub struct SignIn {
 struct Cloud {
     /// The application pool never runs on behalf of a caller-specified user ID.
     pool: PgPool,
-    /// Password authentication switch.
-    passwords: bool,
-    /// Self registration switch.
-    registration: bool,
+    /// Configured personal sign-in methods.
+    methods: SignIn,
     /// Prior Clumsies identities can log into a fresh personal library.
     existing_users: bool,
-    /// Local password verifier exists in this deployment.
-    existing_passwords: bool,
     /// External identity bindings exist in this deployment.
     existing_identities: bool,
-    /// Browser authorization client.
-    provider: Option<Arc<dyn OidcIdentityProvider>>,
-    /// Equalize negative login work for unregistered names.
-    dummy_hash: Arc<str>,
 }
 
 /// Initialize just the personal schema and construct an independently runnable router.
 /// Existing account tables are read only. No prior content or permissions are loaded.
 ///
 /// # Errors
-/// Returns startup errors for database setup or unavailable password hashing.
+/// Returns startup errors for database setup or missing sign-in methods.
 pub async fn build_app(
     pool: PgPool,
     methods: SignIn,
 ) -> Result<Router, Box<dyn std::error::Error + Send + Sync>> {
-    if !methods.passwords && methods.provider.is_none() {
+    if methods.mail.is_none() && methods.github.is_none() && methods.google.is_none() {
         return Err("enable a sign-in method".into());
     }
     let mut tx = pool.begin().await?;
@@ -71,25 +64,22 @@ pub async fn build_app(
     sqlx::raw_sql(include_str!("../../migrations/0002_signin_outcome.sql"))
         .execute(&mut *tx)
         .await?;
-    let (users, passwords, identities): (bool, bool, bool) = sqlx::query_as(
+    sqlx::raw_sql(include_str!("../../migrations/0003_saas.sql"))
+        .execute(&mut *tx)
+        .await?;
+    let (users, identities): (bool, bool) = sqlx::query_as(
         "SELECT (SELECT count(*)=3 FROM information_schema.columns
         WHERE table_schema='public' AND table_name='users' AND column_name IN ('user_id','username','status')),
-        to_regclass('public.password_credentials') IS NOT NULL, to_regclass('public.external_identities') IS NOT NULL"
+        to_regclass('public.external_identities') IS NOT NULL"
     )
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
     let cloud = Cloud {
         pool,
-        passwords: methods.passwords,
-        registration: methods.registration,
-        provider: methods.provider,
+        methods,
         existing_users: users,
-        existing_passwords: users && passwords,
         existing_identities: users && identities,
-        dummy_hash: password::hash(crate::identity::random_token())
-            .await?
-            .into(),
     };
     Ok(telemetry::instrument(
         Router::new()

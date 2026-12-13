@@ -18,18 +18,8 @@ pub struct Cli {
 pub enum Action {
     /// Show the signed-in account, library and sync status. Starts the local service if needed.
     Status,
-    /// Create a personal account with an empty library. The server must allow registration.
-    Register {
-        username: String,
-        #[command(flatten)]
-        options: SignIn,
-    },
-    /// Sign in with a username and password or use --browser to get a sign-in link.
+    /// Sign in or create a personal library with a verified identity.
     Login {
-        #[arg(required_unless_present = "browser", conflicts_with = "browser")]
-        username: Option<String>,
-        #[arg(long)]
-        browser: bool,
         #[command(flatten)]
         options: SignIn,
     },
@@ -149,12 +139,19 @@ pub enum Action {
 
 #[derive(Args)]
 pub struct SignIn {
-    /// Personal server URL. Defaults to the local service’s CLUMSIES_SERVER_URL setting.
-    #[arg(long)]
-    pub server: Option<String>,
-    /// Read the password from stdin instead of prompting in the terminal.
-    #[arg(long)]
-    pub password_stdin: bool,
+    /// Send a six-digit sign-in code to this email address.
+    #[arg(
+        long,
+        required_unless_present = "provider",
+        conflicts_with = "provider"
+    )]
+    pub email: Option<String>,
+    /// Authorize Google or GitHub in the browser on this computer.
+    #[arg(long,value_parser=["google","github"])]
+    pub provider: Option<String>,
+    /// Read the one-time code from stdin instead of the terminal prompt.
+    #[arg(long, requires = "email")]
+    pub code_stdin: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]

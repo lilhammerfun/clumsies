@@ -3,29 +3,47 @@
 
 use super::{Cloud, Error, Person, Result, existing, issue};
 use crate::{
-    OidcIdentity,
+    VerifiedIdentity,
     identity::{random_token, secret_hash_hex},
 };
 use axum::{
     Json,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use clumsies_memory::{
     Id,
-    sync::{BrowserSignIn, Redemption},
+    sync::{BrowserRequest, BrowserSignIn, Provider, Redemption},
 };
 use openidconnect::PkceCodeChallenge;
 use serde::Deserialize;
 use sqlx::PgConnection;
 
+/// Match both the initiating request and callback to a configured provider.
+///
+/// # Errors
+/// Rejects methods that are not available on this service.
+fn selected(cloud: &Cloud, name: Provider) -> Result<&dyn crate::IdentityProvider> {
+    match name {
+        Provider::Google => cloud.methods.google.as_deref(),
+        Provider::Github => cloud.methods.github.as_deref(),
+    }
+    .ok_or(Error::Forbidden)
+}
+
 /// Start authorization without sending the desktop secret through the browser.
 ///
 /// # Errors
 /// Fails if browser login is disabled or the challenge cannot be persisted.
-pub(super) async fn start(State(cloud): State<Cloud>) -> Result<Json<BrowserSignIn>> {
-    let provider = cloud.provider.ok_or(Error::Forbidden)?;
+pub(super) async fn start(
+    State(cloud): State<Cloud>,
+    Json(body): Json<BrowserRequest>,
+) -> Result<Json<BrowserSignIn>> {
+    if body.port < 1024 {
+        return Err(Error::Input);
+    }
+    let provider = selected(&cloud, body.provider)?;
     let (challenge, verifier) = PkceCodeChallenge::new_random_sha256();
     let state = random_token();
     let nonce = random_token();
@@ -35,18 +53,30 @@ pub(super) async fn start(State(cloud): State<Cloud>) -> Result<Json<BrowserSign
     let mut connection =
         crate::app::metrics::acquire_personal_connection(&cloud.pool, "session").await?;
     let mut tx = sqlx::Connection::begin(&mut *connection).await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(41020004)")
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM personal.signins WHERE expires_at<=now()")
         .execute(&mut *tx)
         .await?;
+    if sqlx::query_scalar::<_, i64>("SELECT count(*) FROM personal.signins")
+        .fetch_one(&mut *tx)
+        .await?
+        >= 4096
+    {
+        return Err(Error::Busy);
+    }
     sqlx::query(
-        "INSERT INTO personal.signins(id,state_hash,proof_hash,nonce,verifier,expires_at)
-         VALUES ($1,$2,$3,$4,$5,now()+interval '5 minutes')",
+        "INSERT INTO personal.signins(id,state_hash,proof_hash,nonce,verifier,provider,port,expires_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,now()+interval '5 minutes')",
     )
     .bind(id)
     .bind(secret_hash_hex(&state))
     .bind(secret_hash_hex(&proof))
     .bind(nonce)
     .bind(verifier.secret())
+    .bind(body.provider.name())
+    .bind(i32::from(body.port))
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -66,14 +96,11 @@ pub(super) struct Callback {
 /// credential. No callback data, provider error or personal detail is echoed.
 pub(super) async fn callback(
     State(cloud): State<Cloud>,
+    Path(name): Path<Provider>,
     Query(response): Query<Callback>,
 ) -> Response {
-    let (status, message) = match accept(&cloud, response).await {
-        Ok(()) => (StatusCode::OK, "Clumsies 登录成功，请返回客户端。"),
-        Err(Error::Forbidden) => (
-            StatusCode::FORBIDDEN,
-            "Clumsies 未开放注册，请使用已有账号。",
-        ),
+    let (status, message) = match accept(&cloud, name, response).await {
+        Ok(location) => return Redirect::to(&location).into_response(),
         Err(Error::Unavailable | Error::Busy) => (
             StatusCode::SERVICE_UNAVAILABLE,
             "登录服务暂时不可用，请稍后在客户端重试。",
@@ -91,22 +118,24 @@ pub(super) async fn callback(
 ///
 /// # Errors
 /// Rejects stale states, unsuccessful exchanges, disabled accounts and
-/// closed registration. A failed transaction leaves no new session.
-async fn accept(cloud: &Cloud, response: Callback) -> Result<()> {
-    let provider = cloud.provider.as_ref().ok_or(Error::Forbidden)?;
-    let (id, nonce, verifier): (Id, String, String) = sqlx::query_as(
+/// invalid redirects. A failed transaction leaves no new session.
+async fn accept(cloud: &Cloud, name: Provider, response: Callback) -> Result<String> {
+    let provider = selected(cloud, name)?;
+    let (id, nonce, verifier, port): (Id, String, String, i32) = sqlx::query_as(
         "UPDATE personal.signins SET claimed=true
-         WHERE state_hash=$1 AND NOT claimed AND expires_at>now()
-         RETURNING id,nonce,verifier",
+         WHERE state_hash=$1 AND provider=$2 AND NOT claimed AND expires_at>now()
+         RETURNING id,nonce,verifier,port",
     )
     .bind(secret_hash_hex(&response.state))
+    .bind(name.name())
     .fetch_optional(&cloud.pool)
     .await?
     .ok_or(Error::Unauthorized)?;
+    let receipt = random_token();
     let result = async {
         let code = response.code.ok_or(Error::Unauthorized)?;
         let identity = provider.exchange_code(&code, &nonce, &verifier).await?;
-        if !identity.email_verified || identity.subject.is_empty() || identity.issuer.is_empty() {
+        if identity.subject.is_empty() || identity.issuer.is_empty() {
             return Err(Error::Unauthorized);
         }
         let mut connection =
@@ -114,18 +143,21 @@ async fn accept(cloud: &Cloud, response: Callback) -> Result<()> {
         let mut tx = sqlx::Connection::begin(&mut *connection).await?;
         let owner = resolve(cloud, &mut tx, identity).await?;
         let saved = sqlx::query(
-            "UPDATE personal.signins SET account=$1,verifier='',nonce=''
+            "UPDATE personal.signins SET account=$1,verifier='',nonce='',receipt_hash=$3
              WHERE id=$2 AND expires_at>now()",
         )
         .bind(owner)
         .bind(id)
+        .bind(secret_hash_hex(&receipt))
         .execute(&mut *tx)
         .await?;
         if saved.rows_affected() != 1 {
             return Err(Error::Unauthorized);
         }
         tx.commit().await?;
-        Ok(())
+        Ok(format!(
+            "http://127.0.0.1:{port}/clumsies/{id}?receipt={receipt}"
+        ))
     }
     .await;
     if let Err(error) = &result {
@@ -150,9 +182,9 @@ async fn accept(cloud: &Cloud, response: Callback) -> Result<()> {
 /// An internal unique label cannot collide with a password account name.
 ///
 /// # Errors
-/// Rejects disabled identities, closed registration or a failed binding transaction.
-async fn resolve(cloud: &Cloud, db: &mut PgConnection, identity: OidcIdentity) -> Result<Id> {
-    let OidcIdentity {
+/// Rejects disabled identities or a failed binding transaction.
+async fn resolve(cloud: &Cloud, db: &mut PgConnection, identity: VerifiedIdentity) -> Result<Id> {
+    let VerifiedIdentity {
         issuer, subject, ..
     } = identity;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,42))")
@@ -185,9 +217,6 @@ async fn resolve(cloud: &Cloud, db: &mut PgConnection, identity: OidcIdentity) -
             .await?
     {
         return Ok(owner);
-    }
-    if !cloud.registration {
-        return Err(Error::Forbidden);
     }
     let owner = Id::new_v4();
     sqlx::query("INSERT INTO personal.accounts(id,username) VALUES ($1,$2)")
@@ -225,15 +254,16 @@ pub(super) async fn redeem(
     let mut connection =
         crate::app::metrics::acquire_personal_connection(&cloud.pool, "session").await?;
     let mut tx = sqlx::Connection::begin(&mut *connection).await?;
-    let (failed, outcome, owner): (bool, Option<String>, Option<Id>) = sqlx::query_as(
-        "SELECT failed,failure_code,account FROM personal.signins
+    let (failed, outcome, owner, receipt): (bool, Option<String>, Option<Id>, Option<String>) =
+        sqlx::query_as(
+            "SELECT failed,failure_code,account,receipt_hash FROM personal.signins
          WHERE id=$1 AND proof_hash=$2 AND expires_at>now() FOR UPDATE",
-    )
-    .bind(body.id)
-    .bind(secret_hash_hex(&body.proof))
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or(Error::Unauthorized)?;
+        )
+        .bind(body.id)
+        .bind(secret_hash_hex(&body.proof))
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(Error::Unauthorized)?;
     if failed {
         return Err(match outcome.as_deref() {
             Some("forbidden") => Error::Forbidden,
@@ -244,6 +274,12 @@ pub(super) async fn redeem(
     let Some(id) = owner else {
         return Ok(StatusCode::ACCEPTED.into_response());
     };
+    let Some(local) = body.receipt else {
+        return Ok(StatusCode::ACCEPTED.into_response());
+    };
+    if receipt.as_deref() != Some(secret_hash_hex(&local).as_str()) {
+        return Err(Error::Unauthorized);
+    }
     let name: String = sqlx::query_scalar("SELECT username FROM personal.accounts WHERE id=$1")
         .bind(id)
         .fetch_one(&mut *tx)
@@ -256,7 +292,10 @@ pub(super) async fn redeem(
         &mut tx,
         Person {
             id,
-            name: name.split('@').next().unwrap_or("Clumsies").to_owned(),
+            name: name
+                .strip_suffix(&format!("@{}", id.simple()))
+                .unwrap_or(&name)
+                .to_owned(),
         },
     )
     .await?;

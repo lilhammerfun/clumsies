@@ -20,7 +20,10 @@ use tauri_plugin_opener::OpenerExt;
 pub async fn memory(request: Envelope) -> Reply {
     match request.command {
         Command::Status
-        | Command::Authenticate { .. }
+        | Command::LoginMethods
+        | Command::SendEmail(_)
+        | Command::VerifyEmail(_)
+        | Command::CancelLogin { .. }
         | Command::CompleteLogin { .. }
         | Command::Logout
         | Command::Configure(_)
@@ -119,22 +122,28 @@ pub async fn import_session(
 }
 
 #[tauri::command]
-pub async fn open_sign_in(app: AppHandle, server: String) -> Result<Id, Problem> {
-    let reply = Client::local()?
+pub async fn open_sign_in(
+    app: AppHandle,
+    provider: clumsies_memory::sync::Provider,
+) -> Result<Id, Problem> {
+    let client = Client::local()?;
+    let reply = client
         .call(Envelope {
             library: None,
-            command: Command::BrowserLogin { server },
+            command: Command::BrowserLogin { provider },
         })
         .await?;
     // The daemon checks the provider URL and keeps the single-use proof.
-    let challenge: BrowserChallenge = serde_json::from_value(reply).map_err(|_| {
-        Problem::new(
-            "login",
-            "个人服务返回的登录链接无效。请检查服务地址后重新登录。",
-        )
-    })?;
-    app.opener()
-        .open_url(challenge.url, None::<&str>)
-        .map_err(|_| Problem::new("browser", "无法打开系统浏览器。"))?;
+    let challenge: BrowserChallenge = serde_json::from_value(reply)
+        .map_err(|_| Problem::new("login", "登录链接无效，请重新登录。"))?;
+    if app.opener().open_url(challenge.url, None::<&str>).is_err() {
+        let _ = client
+            .call(Envelope {
+                library: None,
+                command: Command::CancelLogin { id: challenge.id },
+            })
+            .await;
+        return Err(Problem::new("browser", "无法打开系统浏览器。"));
+    }
     Ok(challenge.id)
 }

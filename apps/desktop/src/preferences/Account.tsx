@@ -35,7 +35,7 @@ export function Account({
     .join('，')
   return (
     <>
-      <Setting label={account.username} description={account.server}>
+      <Setting label={account.username} description="Clumsies 个人账号">
         <button className="btn" onClick={() => setExit(true)} disabled={busy}>
           退出登录
         </button>
