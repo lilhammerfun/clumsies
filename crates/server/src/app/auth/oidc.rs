@@ -1,7 +1,7 @@
 //! OIDC discovery, token exchange, and identity verification for auth resources.
 
-use super::error::AuthError;
-use super::model::OidcIdentity;
+use super::AuthError;
+use super::OidcIdentity;
 use async_trait::async_trait;
 use openidconnect::core::{CoreAuthenticationFlow, CoreClient, CoreProviderMetadata};
 use openidconnect::{

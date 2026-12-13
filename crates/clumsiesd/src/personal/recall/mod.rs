@@ -1,0 +1,153 @@
+//! Retrieval is driven by a single monotonic time origin. An idempotent
+//! replay rechecks previous references but never searches additional memory.
+mod capacity;
+mod context;
+mod journal;
+mod run;
+mod selection;
+mod verify;
+
+use super::{
+    Error, Result,
+    index::Index,
+    now,
+    store::{self, Store},
+};
+use clumsies_bridge::settings::Settings;
+use clumsies_memory::{
+    RuleError,
+    feedback::{self, Response},
+    recall::{Outcome, Record, Request, StopReason},
+    stable_id,
+};
+use std::time::{Duration, Instant};
+
+impl Store {
+    pub async fn recall(
+        &self,
+        index: &Index,
+        req: Request,
+        settings: Settings,
+        started: Instant,
+    ) -> Result<Outcome> {
+        self.retrieve(index, req, settings, started, false).await
+    }
+
+    pub async fn prompt_recall(
+        &self,
+        index: &Index,
+        req: Request,
+        settings: Settings,
+    ) -> Result<Outcome> {
+        self.retrieve(index, req, settings, Instant::now(), true)
+            .await
+    }
+
+    async fn retrieve(
+        &self,
+        index: &Index,
+        req: Request,
+        settings: Settings,
+        started: Instant,
+        for_prompt: bool,
+    ) -> Result<Outcome> {
+        req.validate()?;
+        let prefs = &settings.values;
+        if !prefs.allows(&req.host) || !prefs.recall {
+            return Err(Error::Denied);
+        }
+        let budget = prefs.budget_ms;
+        let end = started + Duration::from_millis(u64::from(budget.max_ms()));
+        if Instant::now() >= end {
+            return Ok(expired(&req, &settings, started));
+        }
+        let input = req.clone();
+        let start = tokio::time::timeout_at(
+            end.into(),
+            self.read(move |conn| context::resolve(conn, &input, budget)),
+        )
+        .await;
+        let start = match start {
+            Ok(value) => value?,
+            Err(_) => return Ok(expired(&req, &settings, started)),
+        };
+        match start {
+            context::Start::Resume(record) => {
+                let record = *record;
+                let source = req.clone();
+                let quotes = prefs.quote_originals && req.wants_original();
+                let expected = settings.version;
+                let future = self.read(move |conn| {
+                    if store::settings(conn)?.version != expected {
+                        return Err(RuleError::StaleRevision.into());
+                    }
+                    let mut hits = Vec::new();
+                    let mut missing = Vec::new();
+                    let scope = verify::Scope {
+                        goal: &source.query,
+                        experience: record.experience,
+                        history: source.wants_history(),
+                        quotes,
+                        target: source.target,
+                    };
+                    for reference in &record.offered {
+                        if Instant::now() >= end {
+                            break;
+                        }
+                        if let Some(hit) = verify::replay(conn, &scope, *reference)? {
+                            hits.push(hit);
+                        }
+                    }
+                    if hits.len() < record.offered.len() {
+                        missing.push("部分内容已变更或在本机不可用。".to_owned());
+                    }
+                    Ok(Outcome {
+                        record,
+                        hits,
+                        missing,
+                    })
+                });
+                tokio::time::timeout_at(end.into(), future)
+                    .await
+                    .unwrap_or_else(|_| Ok(expired(&req, &settings, started)))
+            }
+            context::Start::Fresh(ctx) => {
+                let run = run::Run::new(*ctx, req, settings.values, started);
+                let (mut outcome, hash) = run.execute(self, index).await?;
+                if for_prompt && clumsies_bridge::hosts::prompt::fit(&mut outcome.hits) {
+                    outcome
+                        .missing
+                        .push("部分内容超出对话长度限制，未提供。".into());
+                }
+                journal::finish(self, settings.version, hash, outcome).await
+            }
+        }
+    }
+}
+
+fn expired(req: &Request, settings: &Settings, started: Instant) -> Outcome {
+    let response = feedback::response(&feedback::classify(&req.query, None), None);
+    let reason = StopReason::skipped(response).unwrap_or(StopReason::Deadline);
+    let record = Record {
+        id: context::recall_key(req),
+        session: stable_id("session", &[&req.host, &req.session]),
+        experience: req.goal,
+        feedback: None,
+        action: None,
+        response,
+        previous: None,
+        allowance: settings.values.budget_ms.plan(Response::Normal, None),
+        elapsed_us: started.elapsed().as_micros() as u64,
+        stages: vec![],
+        examined: vec![],
+        offered: vec![],
+        used: None,
+        reason,
+        at: now(),
+    };
+    Outcome {
+        record,
+        hits: vec![],
+        missing: vec!["检索时间不足，未提供未经核对的内容。".into()],
+    }
+}

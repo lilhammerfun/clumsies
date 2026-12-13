@@ -20,7 +20,7 @@ const EMBEDDING_MODEL_ID: &str = "intfloat/multilingual-e5-small";
 const EMBEDDING_MODEL_REVISION: &str = "614241f622f53c4eeff9890bdc4f31cfecc418b3";
 const RERANKER_MODEL_ID: &str = "Xenova/bge-reranker-base";
 const RERANKER_MODEL_REVISION: &str = "280bcc27a84e0b898c251e06fddb25171bd9b101";
-const EMBEDDING_DIMENSIONS: usize = 384;
+pub(crate) const EMBEDDING_DIMENSIONS: usize = 384;
 const EMBEDDING_MODEL_FILE: &str = "onnx/model_qint8_avx512_vnni.onnx";
 const RERANKER_MODEL_FILE: &str = "onnx/model_quantized.onnx";
 const MAX_MODEL_INTRA_THREADS: usize = 4;
@@ -109,23 +109,6 @@ const MODEL_MANIFESTS: &[ModelManifest] = &[
     },
 ];
 
-pub(crate) trait SearchModels: Send + Sync {
-    fn begin_preparation(&self) {}
-    fn prepare(&self) -> Result<(), SearchFailure> {
-        self.revision().map(|_| ())
-    }
-    fn revision(&self) -> Result<String, SearchFailure>;
-    fn embedding_revision(&self) -> Result<String, SearchFailure> {
-        self.revision()
-    }
-    fn token_offsets(&self, text: &str) -> Result<Vec<(usize, usize)>, SearchFailure>;
-    fn embed_passages(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, SearchFailure>;
-    fn embed_query(&self, query: &str) -> Result<Vec<f32>, SearchFailure>;
-    fn rerank(&self, query: &str, documents: &[String]) -> Result<Vec<f32>, SearchFailure>;
-    fn dimensions(&self) -> usize;
-    fn status(&self) -> SearchModelRuntimeStatus;
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum SearchModelRuntimeStatus {
     Missing,
@@ -141,7 +124,6 @@ pub(crate) struct FastEmbedSearchModels {
     cache_dir: PathBuf,
     embedding: Mutex<Option<TextEmbedding>>,
     reranker: Mutex<Option<TextRerank>>,
-    revision: Mutex<Option<String>>,
     preparation_lock: Mutex<()>,
     preparation_status: Arc<Mutex<SearchModelRuntimeStatus>>,
 }
@@ -152,7 +134,6 @@ impl FastEmbedSearchModels {
             cache_dir,
             embedding: Mutex::new(None),
             reranker: Mutex::new(None),
-            revision: Mutex::new(None),
             preparation_lock: Mutex::new(()),
             preparation_status: Arc::new(Mutex::new(SearchModelRuntimeStatus::Missing)),
         }
@@ -190,32 +171,6 @@ impl FastEmbedSearchModels {
         std::env::var_os("HF_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| self.cache_dir.clone())
-    }
-
-    fn artifact_revision(manifests: &[ModelManifest]) -> String {
-        let mut hasher = Sha256::new();
-        for manifest in manifests {
-            hasher.update(manifest.repository.as_bytes());
-            hasher.update([0]);
-            hasher.update(manifest.revision.as_bytes());
-            hasher.update([0]);
-            for artifact in manifest.artifacts {
-                hasher.update(artifact.path.as_bytes());
-                hasher.update([0]);
-                hasher.update(artifact.size.to_le_bytes());
-                hasher.update(artifact.sha256.as_bytes());
-                hasher.update([0]);
-            }
-        }
-        hex::encode(hasher.finalize())
-    }
-
-    fn embedding_revision_value() -> String {
-        format!(
-            "fastembed-5.17.3:{EMBEDDING_MODEL_ID}@{EMBEDDING_MODEL_REVISION}:int8:mean:l2:dim-{EMBEDDING_DIMENSIONS}:passage-prefix-{}:{}",
-            hex::encode(PASSAGE_PREFIX),
-            Self::artifact_revision(&MODEL_MANIFESTS[..1])
-        )
     }
 
     fn prepare_inner(&self) -> Result<(), SearchFailure> {
@@ -263,14 +218,6 @@ impl FastEmbedSearchModels {
             .reranker
             .lock()
             .map_err(|_| SearchFailure::model("reranker model lock is poisoned"))? = Some(reranker);
-        let revision = format!(
-            "fastembed-5.17.3:{EMBEDDING_MODEL_ID}@{EMBEDDING_MODEL_REVISION}:{RERANKER_MODEL_ID}@{RERANKER_MODEL_REVISION}:int8:dim-{EMBEDDING_DIMENSIONS}:l2:{}",
-            Self::artifact_revision(MODEL_MANIFESTS)
-        );
-        *self
-            .revision
-            .lock()
-            .map_err(|_| SearchFailure::model("model revision lock is poisoned"))? = Some(revision);
         if let Ok(mut status) = self.preparation_status.lock() {
             *status = SearchModelRuntimeStatus::Ready;
         }
@@ -278,7 +225,7 @@ impl FastEmbedSearchModels {
     }
 }
 
-impl SearchModels for FastEmbedSearchModels {
+impl FastEmbedSearchModels {
     fn begin_preparation(&self) {
         if let Ok(mut status) = self.preparation_status.lock()
             && !matches!(
@@ -293,7 +240,7 @@ impl SearchModels for FastEmbedSearchModels {
         }
     }
 
-    fn prepare(&self) -> Result<(), SearchFailure> {
+    pub(crate) fn prepare(&self) -> Result<(), SearchFailure> {
         let _guard = self
             .preparation_lock
             .lock()
@@ -313,48 +260,7 @@ impl SearchModels for FastEmbedSearchModels {
         }
     }
 
-    fn revision(&self) -> Result<String, SearchFailure> {
-        self.prepare()?;
-        self.revision
-            .lock()
-            .map_err(|_| SearchFailure::model("model revision lock is poisoned"))?
-            .clone()
-            .ok_or_else(|| SearchFailure::model("prepared model revision is missing"))
-    }
-
-    fn embedding_revision(&self) -> Result<String, SearchFailure> {
-        self.prepare()?;
-        Ok(Self::embedding_revision_value())
-    }
-
-    fn token_offsets(&self, text: &str) -> Result<Vec<(usize, usize)>, SearchFailure> {
-        self.with_embedding(|model| {
-            let previous_truncation = model.tokenizer.get_truncation().cloned();
-            model.tokenizer.with_truncation(None).map_err(|error| {
-                SearchFailure::model(format!("failed to disable tokenizer truncation: {error}"))
-            })?;
-
-            let encoding = model.tokenizer.encode(text, true);
-            model
-                .tokenizer
-                .with_truncation(previous_truncation)
-                .map_err(|error| {
-                    SearchFailure::model(format!("failed to restore tokenizer truncation: {error}"))
-                })?;
-
-            let encoding = encoding.map_err(|error| {
-                SearchFailure::model(format!("failed to tokenize memory content: {error}"))
-            })?;
-            Ok(encoding
-                .get_offsets()
-                .iter()
-                .copied()
-                .filter(|(start, end)| end > start)
-                .collect())
-        })
-    }
-
-    fn embed_passages(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, SearchFailure> {
+    pub(crate) fn embed_passages(&self, texts: &[String]) -> Result<Vec<Vec<f32>>, SearchFailure> {
         if texts.is_empty() {
             return Ok(Vec::new());
         }
@@ -370,7 +276,7 @@ impl SearchModels for FastEmbedSearchModels {
         })
     }
 
-    fn embed_query(&self, query: &str) -> Result<Vec<f32>, SearchFailure> {
+    pub(crate) fn embed_query(&self, query: &str) -> Result<Vec<f32>, SearchFailure> {
         let prefixed = [format!("query: {query}")];
         self.with_embedding(|model| {
             let embeddings = model.embed(&prefixed, Some(1)).map_err(|error| {
@@ -383,7 +289,11 @@ impl SearchModels for FastEmbedSearchModels {
         })
     }
 
-    fn rerank(&self, query: &str, documents: &[String]) -> Result<Vec<f32>, SearchFailure> {
+    pub(crate) fn rerank(
+        &self,
+        query: &str,
+        documents: &[String],
+    ) -> Result<Vec<f32>, SearchFailure> {
         if documents.is_empty() {
             return Ok(Vec::new());
         }
@@ -413,11 +323,7 @@ impl SearchModels for FastEmbedSearchModels {
         })
     }
 
-    fn dimensions(&self) -> usize {
-        EMBEDDING_DIMENSIONS
-    }
-
-    fn status(&self) -> SearchModelRuntimeStatus {
+    pub(crate) fn status(&self) -> SearchModelRuntimeStatus {
         self.preparation_status
             .lock()
             .map(|status| status.clone())
@@ -678,18 +584,6 @@ mod tests {
     #[test]
     fn model_threads_leave_capacity_for_foreground_work() {
         assert!((1..=MAX_MODEL_INTRA_THREADS).contains(&model_intra_threads()));
-    }
-
-    #[test]
-    fn embedding_revision_excludes_reranker_artifacts() {
-        let revision = FastEmbedSearchModels::embedding_revision_value();
-        assert!(revision.contains(EMBEDDING_MODEL_ID));
-        assert!(revision.contains(&format!("passage-prefix-{}", hex::encode(PASSAGE_PREFIX))));
-        assert!(!revision.contains(RERANKER_MODEL_ID));
-        assert_ne!(
-            FastEmbedSearchModels::artifact_revision(&MODEL_MANIFESTS[..1]),
-            FastEmbedSearchModels::artifact_revision(MODEL_MANIFESTS)
-        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 {
   "name": "clumsies",
-  "version": "0.1.0",
-  "description": "Use project Memory through Clumsies from Codex.",
+  "version": "0.21.0",
+  "description": "Recall one person's preferences and experiences across authorized conversations.",
   "author": {
     "name": "Clumsies Lab"
   },
@@ -14,8 +14,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Clumsies",
-    "shortDescription": "Project Memory for Codex",
-    "longDescription": "Activate project knowledge and load project-maintained skills from Memory.",
+    "shortDescription": "Personal memory for Codex",
+    "longDescription": "Recall relevant memories, check their sources and report which ones helped.",
     "developerName": "Clumsies Lab",
     "category": "Productivity",
     "capabilities": [
@@ -23,7 +23,8 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Activate Clumsies Memory for this project."
+      "What should you remember about how I like comparisons presented?"
     ]
-  }
+  },
+  "mcpServers": "./mcp.json"
 }

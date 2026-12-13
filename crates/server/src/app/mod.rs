@@ -1,84 +1,126 @@
-//! Resource modules and side-effect-free construction of the production router.
+//! Assemble the account and synchronization routes.
 
-pub mod audit_event;
-pub mod auth;
-pub mod bundle;
-pub mod commit;
-pub mod draft;
-pub mod health;
-pub mod inbox;
-pub mod installation;
-pub mod memory;
-pub mod organization;
-pub mod project;
-pub mod review;
-pub mod token;
+mod account;
+pub(crate) mod auth;
+mod error;
+mod metrics;
+mod sync;
+pub(crate) mod telemetry;
 
-use crate::app::auth::AuthService;
-use crate::app::installation::InstallationService;
-use crate::{routes, telemetry};
-use axum::Router;
+use auth::{OidcIdentityProvider, password};
+use axum::{
+    Router,
+    extract::State,
+    http::{HeaderValue, StatusCode, header},
+    routing::get,
+};
 use sqlx::PgPool;
+use std::sync::Arc;
 
-/// Build the production router from already-initialized dependencies.
-///
-/// Construction performs no I/O and starts no background tasks. The caller owns
-/// database migration, listener binding, and graceful shutdown.
-pub fn build_app(pool: PgPool, auth: AuthService, installation: InstallationService) -> Router {
-    telemetry::instrument(routes::router_with_services(pool, auth, installation))
+/// Methods available to clients of this deployment.
+#[derive(Clone, Default)]
+pub struct SignIn {
+    /// Allow username and password authentication.
+    pub passwords: bool,
+    /// Allow unrecognized people to create an empty account.
+    pub registration: bool,
+    /// Optional verified OpenID Connect client.
+    pub provider: Option<Arc<dyn OidcIdentityProvider>>,
 }
 
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
+/// Shared dependencies plus the credential capabilities of this database.
+#[derive(Clone)]
+struct Cloud {
+    /// The application pool never runs on behalf of a caller-specified user ID.
+    pool: PgPool,
+    /// Password authentication switch.
+    passwords: bool,
+    /// Self registration switch.
+    registration: bool,
+    /// Prior Clumsies identities can log into a fresh personal library.
+    existing_users: bool,
+    /// Local password verifier exists in this deployment.
+    existing_passwords: bool,
+    /// External identity bindings exist in this deployment.
+    existing_identities: bool,
+    /// Browser authorization client.
+    provider: Option<Arc<dyn OidcIdentityProvider>>,
+    /// Equalize negative login work for unregistered names.
+    dummy_hash: Arc<str>,
+}
 
-    use axum::body::{Body, to_bytes};
-    use axum::http::{Request, StatusCode};
-    use serde_json::Value;
-    use sqlx::postgres::PgPoolOptions;
-    use tower::ServiceExt;
-
-    use super::*;
-
-    #[tokio::test]
-    async fn every_response_has_one_request_id() {
-        let pool = PgPoolOptions::new()
-            .acquire_timeout(Duration::from_millis(100))
-            .connect_lazy("postgres://clumsies:clumsies@127.0.0.1:1/clumsies")
-            .unwrap();
-        let auth = AuthService::unconfigured(pool.clone());
-        let installation = InstallationService::new(pool.clone(), None, true).unwrap();
-        let app = build_app(pool, auth, installation);
-
-        let success = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v1/admin/health")
-                    .header("x-request-id", "proxy-123")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(success.status(), StatusCode::OK);
-        assert_eq!(success.headers()["x-request-id"], "proxy-123");
-
-        let error = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/v1/me")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
-        let response_request_id = error.headers()["x-request-id"].to_str().unwrap().to_owned();
-        assert!(response_request_id.starts_with("req_"));
-        let body: Value =
-            serde_json::from_slice(&to_bytes(error.into_body(), 4 * 1024 * 1024).await.unwrap())
-                .unwrap();
-        assert_eq!(body["error"]["request_id"], response_request_id);
+/// Initialize just the personal schema and construct an independently runnable router.
+/// Existing account tables are read only. No prior content or permissions are loaded.
+///
+/// # Errors
+/// Returns startup errors for database setup or unavailable password hashing.
+pub async fn build_app(
+    pool: PgPool,
+    methods: SignIn,
+) -> Result<Router, Box<dyn std::error::Error + Send + Sync>> {
+    if !methods.passwords && methods.provider.is_none() {
+        return Err("enable a sign-in method".into());
     }
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(41020001)")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::raw_sql(include_str!("../../migrations/0001_personal.sql"))
+        .execute(&mut *tx)
+        .await?;
+    sqlx::raw_sql(include_str!("../../migrations/0002_signin_outcome.sql"))
+        .execute(&mut *tx)
+        .await?;
+    let (users, passwords, identities): (bool, bool, bool) = sqlx::query_as(
+        "SELECT (SELECT count(*)=3 FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='users' AND column_name IN ('user_id','username','status')),
+        to_regclass('public.password_credentials') IS NOT NULL, to_regclass('public.external_identities') IS NOT NULL"
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    let cloud = Cloud {
+        pool,
+        passwords: methods.passwords,
+        registration: methods.registration,
+        provider: methods.provider,
+        existing_users: users,
+        existing_passwords: users && passwords,
+        existing_identities: users && identities,
+        dummy_hash: password::hash(crate::identity::random_token())
+            .await?
+            .into(),
+    };
+    Ok(telemetry::instrument(
+        Router::new()
+            .route("/metrics", get(metrics::render))
+            .route("/health", get(health))
+            .merge(account::router())
+            .merge(sync::router())
+            .with_state(cloud)
+            .layer(axum::middleware::map_response(
+                |mut response: axum::response::Response| async move {
+                    response
+                        .headers_mut()
+                        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    response.headers_mut().insert(
+                        header::REFERRER_POLICY,
+                        HeaderValue::from_static("no-referrer"),
+                    );
+                    response
+                },
+            )),
+    ))
+}
+
+/// Readiness includes the actual storage connection.
+async fn health(State(cloud): State<Cloud>) -> (StatusCode, axum::Json<serde_json::Value>) {
+    let (status, state) = match sqlx::query("SELECT 1").execute(&cloud.pool).await {
+        Ok(_) => (StatusCode::OK, "ok"),
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
+    };
+    (
+        status,
+        axum::Json(serde_json::json!({"status":state,"version":env!("CARGO_PKG_VERSION")})),
+    )
 }

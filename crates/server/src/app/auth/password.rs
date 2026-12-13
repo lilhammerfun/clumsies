@@ -12,7 +12,7 @@ static HASH_SLOTS: OnceLock<Arc<Semaphore>> = OnceLock::new();
 ///
 /// # Errors
 /// Rejects names outside the documented 3–32 ASCII character alphabet.
-pub(super) fn username(raw: &str) -> Result<String, AuthError> {
+pub(crate) fn username(raw: &str) -> Result<String, AuthError> {
     let value = raw.trim().to_ascii_lowercase();
     if !(3..=32).contains(&value.len())
         || !value
@@ -31,7 +31,7 @@ pub(super) fn username(raw: &str) -> Result<String, AuthError> {
 ///
 /// # Errors
 /// Rejects short or oversized passwords, saturated workers, and hashing failures.
-pub(super) async fn hash(password: String) -> Result<String, AuthError> {
+pub(crate) async fn hash(password: String) -> Result<String, AuthError> {
     if password.chars().count() < 15 || password.len() > 1024 {
         return Err(AuthError::InvalidRequest(
             "password must contain at least 15 characters and at most 1024 bytes".into(),
@@ -64,7 +64,7 @@ pub(super) async fn hash(password: String) -> Result<String, AuthError> {
 ///
 /// # Errors
 /// Rejects oversized input, saturated workers, and malformed stored credentials.
-pub(super) async fn verify(password: String, encoded: String) -> Result<bool, AuthError> {
+pub(crate) async fn verify(password: String, encoded: String) -> Result<bool, AuthError> {
     if password.len() > 1024 {
         return Ok(false);
     }

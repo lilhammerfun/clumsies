@@ -1,0 +1,101 @@
+import { Channel, invoke } from '@tauri-apps/api/core'
+import type {
+  Account,
+  Assessment,
+  Collection,
+  Detail,
+  Host,
+  Id,
+  ImportReport,
+  IndexStatus,
+  Item,
+  Meaning,
+  Page,
+  Provided,
+  Settings,
+  SourcePage,
+  Status,
+  SyncStatus,
+  Version,
+} from './contracts'
+
+type Change = { operation: 'revoke' | 'resume' } | { operation: 'correct'; meaning: Meaning }
+interface Operations {
+  query: [{ collection: Collection; text?: string; offset?: number; limit?: number }, Page<Item>]
+  detail: [{ id: Id; offset: number }, Detail]
+  provided: [{ recall: Id }, Provided[]]
+  source: [{ event: Id; version: Id | null; offset: number }, SourcePage]
+  change: [Version & { change: Change }, Id]
+  protect: [Version & { enabled: boolean }, Id]
+  release_originals: [Version, number]
+  delete: [Version, null]
+  capacity: [Version, Assessment]
+  configure: [Settings, Settings]
+  sync: [undefined, SyncStatus]
+  rebuild: [undefined, IndexStatus]
+  logout: [undefined, boolean]
+}
+
+export function message(error: unknown) {
+  if (
+    typeof error === 'object' &&
+    error &&
+    'message' in error &&
+    typeof error.message === 'string'
+  ) {
+    return error.message
+  }
+  return '操作未完成，请重试。如果问题持续，请重新打开 Clumsies。'
+}
+
+export function readStatus() {
+  return invoke<Status>('memory', { request: { command: { op: 'status' } } })
+}
+
+export function authenticate(
+  server: string,
+  register: boolean,
+  username: string,
+  password: string,
+) {
+  const args = { server, register, credentials: { username, password } }
+  return invoke<Account>('memory', { request: { command: { op: 'authenticate', args } } })
+}
+
+export function openSignIn(server: string) {
+  return invoke<Id>('open_sign_in', { server })
+}
+
+export function checkSignIn(id: Id) {
+  return invoke<Account | null>('memory', {
+    request: { command: { op: 'complete_login', args: { id } } },
+  })
+}
+
+export function desktop(library: Id) {
+  return {
+    request<Op extends keyof Operations>(
+      op: Op,
+      ...args: Operations[Op][0] extends undefined ? [] : [Operations[Op][0]]
+    ) {
+      const command = args.length ? { op, args: args[0] } : { op }
+      return invoke<Operations[Op][1]>('memory', { request: { library, command } })
+    },
+    connect(settings: Settings, host: Host, enabled: boolean) {
+      return invoke<{ file: string; settings: Settings; connected: boolean }>('connect_host', {
+        library,
+        host,
+        enabled,
+        settings,
+      })
+    },
+    importSession(update: (report: ImportReport) => void) {
+      const progress = new Channel<ImportReport>()
+      progress.onmessage = update
+      return invoke<ImportReport | null>('import_session', { library, progress })
+    },
+    cancelImport() {
+      return invoke<void>('cancel_import', { library })
+    },
+  }
+}

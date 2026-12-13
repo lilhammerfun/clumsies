@@ -15,9 +15,7 @@ fn vault_error(operation: &str) -> CredentialStoreError {
 
 impl SystemCredentialStore {
     fn target_name(&self) -> Result<Vec<u16>, CredentialStoreError> {
-        let root = crate::config::daemon_root_dir()
-            .map_err(|e| CredentialStoreError::new(e.to_string()))?;
-        let identity = format!("{}:{}:{}", self.service, self.account, root.display());
+        let identity = format!("{}:{}", self.service, self.account);
         Ok(
             format!("Clumsies/{:x}", Sha256::digest(identity.as_bytes()))
                 .encode_utf16()
@@ -102,13 +100,16 @@ mod tests {
     use super::*;
     #[test]
     fn vault_roundtrip_isolated_identity_and_delete() {
-        let store =
-            SystemCredentialStore::new(format!("test-{}", uuid::Uuid::new_v4()), "test-session");
+        let store = SystemCredentialStore::personal(
+            &std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()),
+        );
         assert_eq!(store.load().unwrap(), None);
         let value = ServerCredentials {
             server_url: "https://example.invalid".into(),
             access_token: "test-access".into(),
-            refresh_token: Some("test-refresh".into()),
+            account: Id::new_v4(),
+            username: "owner".into(),
+            expires_at: 42,
         };
         store.replace(&value).unwrap();
         assert_eq!(store.load().unwrap(), Some(value.clone()));

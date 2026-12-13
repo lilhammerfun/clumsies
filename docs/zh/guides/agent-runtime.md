@@ -1,55 +1,51 @@
-# 接入编码 Agent
+# 接入智能体
 
-Windows/Linux 请用 [CLI 接入指南](/zh/guides/cli-commands)：通过 `clumsies agent enable` 启用宿主、绑定工作目录，再重连宿主。以下 App 操作适用于 macOS。
+登录 Clumsies，打开「设置 → 接入与导入」。在这里选择哪些应用可以使用你的记忆。授权只对当前账号和这台电脑生效。
 
-本篇介绍怎样在 Mac 上启用或修复 Agent 集成。想跟着实例走完整流程，请读[在 Codex 中使用项目记忆](/zh/quickstart/use-with-agent)。
+## 在日常对话中使用
 
-集成让 Agent 能调用 Clumsies 工具，仓库绑定决定这些工具可以访问哪个 Project。两项都完成后，Agent 才能使用项目知识。
+1. 在 Codex 或 Claude Code 旁点「接入」，核对将被修改的文件，选择「允许接入」。
+2. 在 Codex 中打开 `/hooks`，在 Claude Code 中检查钩子设置。核对 `UserPromptSubmit`、`PostToolUse` 和 `Stop` 的命令路径，按应用提示，只信任已核对路径的本机 `clumsies hook`，然后新建会话。部分 Codex 版本还支持 `Interrupt`。Clumsies 和接入的应用都需要你确认。
+3. 说出一条偏好，例如“以后比较方案时，先给我一张对比表。”在「经历」核对刚才的消息。另开一段对话，请智能体比较两种备份方式。回到「经历」，点开这次提问，展开「检索记录」。
+4. 安装目录变化时点「重连」。要停止接入，选择「断开」。已有记忆保留，可在[记忆详情](./memory)单独处理。
 
-## 开始前
+| 应用 | 默认配置文件 | 指定其他目录的环境变量 |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/hooks/) | `~/.codex/hooks.json` | `CODEX_HOME` |
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` | `CLAUDE_CONFIG_DIR` |
 
-- 打开 Clumsies，登录组织。
-- 安装需要使用的 Agent 宿主。Codex 集成需要 macOS Codex App。
-- [把仓库绑定到 Project](/zh/quickstart/create-project)，再[选择项目需要的组织 Memory](/zh/quickstart/select-memory)。
+Clumsies 会保留配置文件中的其他设置。你发出消息时，应用可以收到相关记忆。应用发回的工具状态和最终回答会保存在对应经历里。只有应用报告了实际使用情况，「检索记录」里才会显示是否采用。即使连接中断，也可以继续与智能体对话。
 
-## 启用集成
+## 导入已有对话
 
-打开 **Settings → Agents**，在 **Agents on This Mac** 中勾选要使用的宿主。Clumsies 为当前 macOS 用户安装集成，各个 Project 共用，无需重复安装。
+选择「经历 → 导入会话」，每次选取一个 Codex 或 Claude Code 的 JSONL 文件。确认是否保留原文、同步摘要或允许外部服务分析，再开始导入。Clumsies 只读取所选文件。
 
-首次启动时，**Connect Your Agents** 提供相同的选择，默认勾选 Codex。点击 **Install and Continue** 完成设置，也可以选 **Set Up Later**，以后再从 Settings 进入。
+工具调用只保留工具名和状态。参数、终端输出和隐藏推理不导入，用户发言和可见回答里直接写出的内容仍会保留。结果会区分新写入、重复、跳过、无效行和仅保留片段的记录。中断后可以重试，已识别的相同事件只计入一次。导入旧对话不会重新执行里面的操作。
 
-Codex 下方应显示 **Plugin installed and enabled**。如果显示 **Will install when Codex is available**，先安装 Codex App；如果显示 **Plugin needs repair** 或 **Plugin not installed**，点击 **Repair Selected Integrations**，再检查状态。
+## 通过 MCP 提供工具
 
-## 开始一个新任务
+先在 Clumsies 中授权 Codex。将 `clumsies` 和 `clumsiesd` 放在同一个目录，并确保 Codex 能通过 `PATH` 找到 `clumsies`。使用仓库里的 `packages/clumsies/mcp.json` 为 Codex 配置 MCP。安装插件本身不会授予记忆访问权限。
 
-安装或更新 Codex 插件后，重启 Codex，从绑定的仓库开始新任务。已有任务仍使用之前的插件快照。
+```json
+{"mcpServers":{"clumsies":{"command":"clumsies","args":["mcp","--host","codex"]}}}
+```
 
-Activity 直接读取 Codex 和 DSH 会话日志，将 Memory 调用关联到本地检索历史，不需要生命周期 Hook。
+`memory_recall` 按当前任务召回，`memory_observe` 记录可见事件，`memory_adopt` 报告确实使用过的依据，`memory_learn` 提交有来源的推断。工具不能替你更改权限、删除经历或把模型推断声明为你亲口说过的要求。
 
-Clumsies 会在任务启动时和每次工具调用时检查目录绑定。未绑定目录不能使用 App 窗口里当前选中的 Project。Git worktree 可以通过主仓库的绑定解析 Project。MCP 连接保留启动目录，Shell 中的 `cd` 不会切换它。路由和升级细节见[工作目录绑定](/zh/guides/workspace-binding)。
+## 配置可选的分析服务
 
-## 确认连接成功
+本机规则可以从明确要求形成记忆，也可以识别部分反馈。若只想改善相似说法的匹配，在「设置 → 检索与保留」打开「按意思查找记忆」。首次需联网下载约 412 MiB 模型，向量计算和重排在本机执行。
 
-针对 Project 已选中的一篇文档，向 Agent 提出具体问题。检查 Clumsies **memory** 工具的实际结果，确认来源路径和内容符合预期。
+需要判断复杂反馈或归纳多段经历时，可单独配置以下任一服务。先确认服务接收和保存个人信息的范围。
 
-集成说明会要求 Codex 在开始实质工作时检索相关知识。如果没有发生检索，可以明确请它使用 Clumsies，再检查工具调用。仅有“已使用记忆”的回答不足以证明连接成功。[Codex 教程](/zh/quickstart/use-with-agent)提供了示例和预期结果。
+| 用途 | 本机后台进程读取的环境变量 | 允许发送的内容 |
+| --- | --- | --- |
+| SystemOne 快速判断 | `CLUMSIES_SYSTEMONE_URL` 指向支持 Choice 和 Score 的完整接口，可选 `CLUMSIES_SYSTEMONE_API_KEY` | 任务目标、上次行动、已知结果与预期、本次回复的片段。无法可靠判断时回到本机规则 |
+| 事实抽取 | `CLUMSIES_EXTRACTOR_URL` 指向兼容 Chat Completions 的完整接口，`CLUMSIES_EXTRACTOR_MODEL` 为可返回 JSON 的模型名，可选 `CLUMSIES_EXTRACTOR_API_KEY` | 一条获准分析的用户消息，可附带至多两段相关经历的用户消息，以及各自的来源标识、目标、行动和结果摘要 |
 
-首次使用会下载本地检索模型，并准备 Project 索引。准备期间可能返回 `search_model_preparing`；等待完成后重试。模型会保存在本机，供后续复用。
+1. 关闭桌面窗口，运行 `clumsies stop`。为启动 `clumsiesd` 的进程设置环境变量。使用 HTTPS，只有回环地址可用 HTTP。URL 不含登录信息、查询参数或片段。需要凭据时由本机密钥管理工具注入，服务收到 Bearer 令牌。
+2. 在同一环境执行 `clumsies --json status`。`system_one` 和 `extractor` 显示配置的协议、主机和端口。`null` 表示未配置。此处只能确认配置已加载，服务能否返回有效判断需结合实际对话检查。
+3. 登录后打开「设置 → 记忆权限」，确认「记录新对话」和「保留对话原文」已开启。核对接收方，再打开「允许外部服务分析对话」。这项许可同时覆盖表内已配置的服务和授权期间导入的会话，与同步原文和允许引用原话的开关相互独立。
+4. 要停用分析，请关闭「允许外部服务分析对话」。待处理任务会被清空，已发出的片段无法收回。更换接口地址、增减服务或修改抽取模型后重启后台进程，原授权自动失效。只轮换同一服务的密钥可保留授权。
 
-## 连接失败时
-
-| 现象 | 检查方法 |
-| --- | --- |
-| Codex 任务没有 Clumsies 工具 | 检查插件状态，重启 Codex，再创建新任务。 |
-| 提示仓库未绑定 | 把当前任务实际使用的目录绑定到目标 Project。 |
-| 更新后提示运行时版本不匹配 | 更新 Clumsies 后重新连接 Agent 集成；宿主不支持重连时再重启宿主。相同协议允许不同构建通信，不兼容请求在执行前拒绝。 |
-| 检索仍在准备，或找不到某篇文档 | 检查模型准备、同步状态，以及 Project 是否选中了该 Memory。 |
-| 检索成功，但没有活动记录 | 检查绑定目录是否有受支持的 Codex 或 DSH 会话日志，且其中包含 Clumsies 检索调用。 |
-
-仍然失败时，按[排查问题](/zh/guides/troubleshooting)收集对应诊断信息。
-
-## 其他宿主
-
-Settings 也提供 Claude Code、opencode、Antigravity 和 dsh。dsh 显示 **Enabled; MCP profile setup required** 时，还需要在用户维护的 profile 中注册 MCP，详见 [DSH 集成](/zh/guides/dsh-integration)。
-
-[适配器参考](/zh/adapter)列出了各宿主的 MCP 配置和 profile 要求；维护集成时查阅该页。Memory 工具本身的契约见 [MCP 参考](/zh/mcp)。
+本机后台进程从桌面端或命令行启动。重启后若未读取到预期配置，可按[运行排查指南](../performance/observability-runbook)检查启动环境和日志。

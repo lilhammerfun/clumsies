@@ -1,3 +1,5 @@
+name: clumsies-personal-dev
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -7,7 +9,7 @@ services:
       POSTGRES_USER: ${CLUMSIES_DB_USER:-clumsies}
       POSTGRES_PASSWORD: ${CLUMSIES_DB_PASSWORD:-clumsies}
     ports:
-      - "${CLUMSIES_HOST_BIND_ADDRESS:-0.0.0.0}:${CLUMSIES_DB_PORT:-5432}:5432"
+      - "${CLUMSIES_HOST_BIND_ADDRESS:-127.0.0.1}:${CLUMSIES_DB_PORT:-55432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 2s
@@ -17,6 +19,7 @@ services:
       - clumsies-postgres:/var/lib/postgresql/data
 
   fake-oidc:
+    profiles: ["oidc"]
     image: ghcr.io/navikt/mock-oauth2-server:4.0.0
     restart: unless-stopped
     hostname: host.docker.internal
@@ -25,7 +28,7 @@ services:
       LOG_LEVEL: WARN
       SERVER_PORT: 8080
     ports:
-      - "${CLUMSIES_HOST_BIND_ADDRESS:-0.0.0.0}:${CLUMSIES_OIDC_PORT:-18081}:8080"
+      - "${CLUMSIES_HOST_BIND_ADDRESS:-127.0.0.1}:${CLUMSIES_OIDC_PORT:-18081}:8080"
     volumes:
       - ./dev/oidc/config.json:/app/config.json:ro
     healthcheck:
@@ -43,21 +46,19 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-      fake-oidc:
-        condition: service_healthy
     environment:
       DATABASE_URL: postgres://${CLUMSIES_DB_USER:-clumsies}:${CLUMSIES_DB_PASSWORD:-clumsies}@postgres:5432/${CLUMSIES_DB_NAME:-clumsies}
       CLUMSIES_SERVER_ADDR: 0.0.0.0:8080
-      CLUMSIES_PUBLIC_ORIGIN: ${CLUMSIES_PUBLIC_ORIGIN:-http://127.0.0.1:18080}
-      CLUMSIES_SETUP_CODE: ${CLUMSIES_SETUP_CODE:-clumsies-local-setup-code-00000001}
-      CLUMSIES_OIDC_CLIENT_ID: clumsies-local
-      CLUMSIES_OIDC_CLIENT_SECRET: clumsies-local-secret
-      CLUMSIES_OIDC_ISSUER: ${CLUMSIES_OIDC_ISSUER:-http://host.docker.internal:18081/clumsies}
-      CLUMSIES_CLIENT_REDIRECT_URIS: http://127.0.0.1/callback
+      CLUMSIES_REGISTRATION_ENABLED: ${CLUMSIES_REGISTRATION_ENABLED:-true}
+      CLUMSIES_PASSWORD_LOGIN_ENABLED: ${CLUMSIES_PASSWORD_LOGIN_ENABLED:-true}
+      CLUMSIES_PUBLIC_ORIGIN: ${CLUMSIES_PUBLIC_ORIGIN:-http://127.0.0.1:8080}
+      CLUMSIES_OIDC_CLIENT_ID: ${CLUMSIES_OIDC_CLIENT_ID:-}
+      CLUMSIES_OIDC_CLIENT_SECRET: ${CLUMSIES_OIDC_CLIENT_SECRET:-}
+      CLUMSIES_OIDC_ISSUER: ${CLUMSIES_OIDC_ISSUER:-}
     ports:
-      - "${CLUMSIES_HOST_BIND_ADDRESS:-0.0.0.0}:${CLUMSIES_SERVER_PORT:-18080}:8080"
+      - "${CLUMSIES_HOST_BIND_ADDRESS:-127.0.0.1}:${CLUMSIES_SERVER_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/api/v1/admin/health"]
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health"]
       interval: 5s
       timeout: 5s
       retries: 12

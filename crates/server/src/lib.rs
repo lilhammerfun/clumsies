@@ -1,20 +1,11 @@
-//! Clumsies HTTP backend: resource operations, application construction, and startup.
+//! Clumsies personal cloud. Only the verified account owns a library.
 
-pub mod app;
-mod bootstrap;
-pub mod config;
-pub mod dto;
-pub mod error;
-mod http;
+mod app;
 mod identity;
-pub mod infra;
-pub mod maintenance;
-mod metrics;
-mod middleware;
-pub mod pagination;
-mod routes;
-mod state;
-mod telemetry;
 
-pub use app::build_app;
-pub use bootstrap::{run, run_project_authority_migration};
+pub use app::telemetry::init;
+pub use app::{
+    SignIn,
+    auth::{AuthError, DiscoveredOidcProvider, OidcIdentity, OidcIdentityProvider},
+    build_app,
+};

@@ -1,0 +1,170 @@
+//! Named operations shared by all local transports. Agent adapters expose
+//! only the host subset; passwords and tokens have no Debug implementation.
+use super::{library::Query, settings::Settings};
+use clumsies_memory::{
+    Id,
+    experience::ObservationInput,
+    knowledge::{Change, Meaning, Relation},
+    recall::{Reference, Request},
+    sync::Credentials,
+};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Envelope {
+    #[serde(default)]
+    pub library: Option<Id>,
+    pub command: Command,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum Command {
+    Status,
+    Authenticate {
+        server: String,
+        register: bool,
+        credentials: Credentials,
+    },
+    BrowserLogin {
+        server: String,
+    },
+    CompleteLogin {
+        id: Id,
+    },
+    Logout,
+    Shutdown,
+    Configure(Settings),
+    Sync,
+    Rebuild,
+    Query(Query),
+    Detail {
+        id: Id,
+        #[serde(default)]
+        offset: u32,
+    },
+    Source(SourceRequest),
+    Provided {
+        recall: Id,
+    },
+    Change {
+        id: Id,
+        version: Id,
+        change: Box<Change>,
+    },
+    Protect {
+        id: Id,
+        version: Id,
+        enabled: bool,
+    },
+    Delete {
+        id: Id,
+        version: Id,
+    },
+    ReleaseOriginals {
+        id: Id,
+        version: Id,
+    },
+    Capacity {
+        id: Id,
+        version: Id,
+        #[serde(default)]
+        cue: Option<String>,
+    },
+    /// Human-initiated source import is independent of host grants.
+    Import(Vec<ObservationInput>),
+    Host(Box<HostCommand>),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceRequest {
+    pub event: Id,
+    pub version: Option<Id>,
+    #[serde(default)]
+    pub offset: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+pub enum HostCommand {
+    Observe(ObservationInput),
+    /// One user message with a stable upstream key. Observation and recall
+    /// are authorized independently.
+    Prompt(ObservationInput),
+    Recall(Request),
+    Adopt {
+        host: String,
+        session: String,
+        recall: Id,
+        used: Vec<Reference>,
+    },
+    Learn {
+        host: String,
+        proposal: Box<Proposal>,
+    },
+}
+impl HostCommand {
+    pub fn host(&self) -> &str {
+        match self {
+            Self::Observe(input) | Self::Prompt(input) => &input.source.host,
+            Self::Recall(input) => &input.host,
+            Self::Adopt { host, .. } | Self::Learn { host, .. } => host,
+        }
+    }
+}
+
+/// Machine suggestions are non-authoritative and cannot change owner controls.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Proposal {
+    pub sources: Vec<Id>,
+    pub meaning: Meaning,
+    #[serde(default)]
+    pub principle: bool,
+    pub relation: Relation,
+    pub qualification: Option<String>,
+    pub existing: Option<Id>,
+    pub version: Option<Id>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PromptResult {
+    pub observation: Option<super::library::Receipt>,
+    pub recall: Option<clumsies_memory::recall::Outcome>,
+}
+
+/// Message strings are safe to present in the local client. Neither raw
+/// sources nor driver errors containing private values cross on failures.
+#[derive(Debug, Clone, Serialize, Deserialize, thiserror::Error)]
+#[error("{message}")]
+pub struct Problem {
+    pub code: String,
+    pub message: String,
+}
+impl Problem {
+    pub fn new(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrowserChallenge {
+    pub id: Id,
+    pub url: String,
+}

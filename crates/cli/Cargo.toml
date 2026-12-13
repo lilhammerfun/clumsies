@@ -1,0 +1,19 @@
+[package]
+name = "clumsies"
+version = "0.21.1"
+edition = "2024"
+publish = false
+
+[dependencies]
+clumsies-memory.workspace = true
+clumsies-bridge = { workspace = true, features=["schema"] }
+clap = { version = "4.6.7", features = ["derive"] }
+rpassword = "7.5.4"
+rmcp = { version = "3.11.0", default-features = false, features = ["server", "macros", "transport-io"] }
+schemars = { version = "1", features = ["uuid1"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
