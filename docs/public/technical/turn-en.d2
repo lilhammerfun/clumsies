@@ -1,0 +1,34 @@
+vars.d2-config: {
+  theme: "Neutral Grey"
+  pad: 22
+  title: "Local calls before and after an answer"
+  description: "Clumsies looks up approved memory before the agent answers. A rejection of that answer can broaden the next lookup."
+}
+shape: sequence-diagram
+user: "User"
+agent: "Agent"
+service: "clumsiesd"
+store: "HawDB"
+*: {
+  style.font-size: 20
+  style.border-radius: 8
+  style.stroke-width: 1
+}
+service.style.fill: "#FCECF3"
+service.style.stroke: "#9A1750"
+(* -> *)[*]: {
+  style.font-size: 19
+  style.italic: false
+}
+user -> agent: "Ask a question"
+agent -> service: "UserPromptSubmit"
+service -> store: "Record and retrieve"
+store -> service: "Memory and sources"
+service -> agent: "additionalContext" {style.stroke: "#9A1750"; style.stroke-width: 2}
+agent -> user: "Answer"
+agent -> service: "Stop"
+service -> store: "Record the answer"
+user -> agent: "Reject the answer"
+agent -> service: "UserPromptSubmit"
+service -> store: "Link and search deeper" {style.stroke: "#9A1750"; style.stroke-width: 2}
+service -> agent: "additionalContext" {style.stroke: "#9A1750"; style.stroke-width: 2}

@@ -4,7 +4,17 @@
 
 ## 安装桌面端
 
-Clumsies 支持 macOS、Windows 和 Linux。[下载桌面应用](https://clumsies.ai/?lang=zh#downloads)后，使用邮箱验证码、Google 或 GitHub 登录。首次登录自动创建独立的个人记忆库。换设备时，请继续使用原登录方式和账号。
+到[官网下载 0.21.1 预览版](https://clumsies.ai/?lang=zh#downloads)，按操作系统与处理器选择安装包。可用同页的 [SHA-256 文件](https://clumsies.ai/downloads/0.21.1/SHA256SUMS)核对下载内容。
+
+| 系统 | 安装方式 |
+| --- | --- |
+| macOS 12 及以上，Apple 芯片 | 打开 DMG，把 Clumsies 拖入「应用程序」。尚未提供 Intel 版 |
+| Windows x64 | 运行 EXE 安装向导。需要 WebView2 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) |
+| Debian 13，x64 或 ARM64 | 用系统软件安装器打开对应的 DEB，允许安装所需依赖 |
+
+macOS 版未经 Apple 公证，Windows 安装包未签名。若系统阻止安装，请保留系统保护设置。文件校验只能确认下载内容与发布文件一致。
+
+如果看到「重启并继续」，请先关闭旧版窗口，再点击这个按钮。Clumsies 会重启本机服务。首次打开个人库时，新版会更新本机索引，保留已有记忆和原文。升级后的个人库只能用新版打开。
 
 ## 创建个人库
 
@@ -17,13 +27,13 @@ Clumsies 支持 macOS、Windows 和 Linux。[下载桌面应用](https://clumsie
 
 ## 在下一次对话中找回偏好
 
-1. 在「画像」点「开始接入」，按[接入指南](../guides/agent-runtime)连接 Codex 或 Claude Code。要在两者之间共用偏好，请分别接入。
-2. 新建对话，告诉智能体“以后比较方案时，先给我一张对比表。”回到「画像」，点开刚出现的偏好。在「当时的对话」中选择「查看原话」，核对记录的内容。
-3. 另开一段对话，或换到另一个已接入的应用，问“比较一下本地备份和云备份。”打开「经历」，选中这次提问，展开「检索记录」。这里能看到 Clumsies 提供了哪些内容。智能体是否照做，还要看它的回答。
+1. 在空白个人库点「开始接入」，或从右上角头像打开「设置 → 接入与导入」，按[接入指南](../guides/agent-runtime)连接 Codex 或 Claude Code。要在两者之间共用偏好，请分别接入。
+2. 在一个项目里新建对话，告诉智能体“以后在这个项目里比较方案，先给我表格。”回到 Clumsies，在顶部选择「筛选记忆 → 偏好与要求」，点开这条偏好。点「查看原话」，核对记录的内容。
+3. 在同一项目另开一段对话，或用另一个已接入的应用打开同一项目，问“比较一下本地备份和云备份。”选择「筛选记忆 → 对话」，选中这次提问，展开「检索记录」。这里能看到 Clumsies 提供了哪些内容。智能体是否照做，还要看它的回答。
 
 ## 试一次更正
 
-从「记忆」打开这条偏好，点「更正」，把要求改成“比较方案时先说明限制条件，再列对比表”。检查「给智能体的建议」和「适用范围」，点「保存更正」。下次比较方案时，Clumsies 会提供改过的内容。你可以在「版本记录」查看旧要求，在「当时的对话」查看当初的原话。
+在顶部搜索“对比表”，打开这条偏好，点「更正」，把要求改成“比较方案时先说明限制条件，再列对比表”。检查「给智能体的建议」、「适用范围」和「适用项目」，点「保存更正」。下次比较方案时，Clumsies 会提供改过的内容。你可以在「版本记录」查看旧要求，点「查看原话」核对当初的说法。要试试跨项目查找事实，见[在不同项目中使用记忆](../guides/projects)。
 
 ## 在另一台电脑上使用
 
@@ -46,3 +56,23 @@ bun run dev
 ```
 
 默认开发数据库未配置 Resend 时，服务终端会显示 `Local development inbox` 链接。使用测试邮箱发送验证码，打开或刷新该链接读取最新邮件。开发版数据与正式账号分开。
+
+### 在命令行体验一次检索
+
+也可以在一个**尚未连接任何应用的测试账号**运行以下命令。使用 UTF-8 终端，从仓库根目录执行。`hosts` 会覆盖本机授权列表，仅为此例添加 `demo`。关闭窗口不会关闭本机服务。
+
+```sh
+echo '{"hosts":["demo"]}' | target/debug/clumsies configure
+echo '以后在这个项目里比较方案，先给我表格。' | target/debug/clumsies prompt --host demo --project 星河 --session first --event user-1
+target/debug/clumsies list instructions
+echo '比较两种存储方案' | target/debug/clumsies recall --host demo --project 星河 --session second --event lookup-1
+target/debug/clumsies sync
+```
+
+1. `list instructions` 中应有一条 `active` 记忆，适用项目为“星河”，条件为“比较方案”。
+2. `hits` 应包含对应记忆和来源。`record.allowance` 区分本次可用时间和最大预算，实际耗时见 `elapsed_us`。新建索引尚未就绪时先检查 `status`，再用新的事件编号重试。
+3. `pending` 为 0 表示本机待发送变更已处理完。跨设备接收进度另看 `pending_devices`。可用 `echo '{"hosts":[]}' | target/debug/clumsies configure` 撤销示例授权。
+
+### 停止运行
+
+关掉窗口，执行 `target/debug/clumsies stop`。在服务终端按 Ctrl+C。运行 `bun run dev:infra:down` 停止开发数据库并保留数据卷。

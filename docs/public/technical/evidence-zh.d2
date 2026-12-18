@@ -1,0 +1,22 @@
+vars.d2-config: {
+  layout-engine: tala
+  theme: "Neutral Grey"
+  pad: 26
+  title: "对象、关系和证据"
+  description: "Glimpse 在测试环境使用 SQLite。一个观察支持关系，另一个观察限定适用范围。"
+}
+classes: {
+  object: {width: 162; height: 76; style: {stroke: "#6A6975"; fill: "#F6F6F8"; font-size: 22; border-radius: 38; stroke-width: 1}}
+  source: {width: 305; height: 76; style: {stroke: "#9A95A0"; fill: "#FFFFFF"; font-size: 20; border-radius: 8; stroke-width: 1}}
+  evidence: {style: {stroke: "#9A1750"; stroke-width: 2; font-size: 19; italic: false}}
+  link: {style: {stroke: "#575463"; stroke-width: 2; font-size: 19; italic: false}}
+}
+leftObject: "Glimpse" {class: object; left: 0; top: 7}
+relationship: "使用\n仅测试环境" {left: 244; top: 0; width: 204; height: 90; style: {fill: "#FCECF3"; stroke: "#9A1750"; font-size: 21; border-radius: 8; stroke-width: 2}}
+rightObject: "SQLite" {class: object; left: 530; top: 7}
+observation: "Glimpse 使用 SQLite。" {class: source; left: 9; top: 245}
+scope: "只限测试环境。" {class: source; left: 377; top: 245}
+leftObject -> relationship: {class: link}
+relationship -> rightObject: {class: link}
+observation -> relationship: "支持" {class: evidence}
+scope -> relationship: "限定" {class: evidence}

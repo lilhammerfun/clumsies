@@ -1,6 +1,6 @@
 # Account and sync
 
-Each Clumsies account has a private memory library. Use the same account across devices or turn off sync under **设置 → 账号与同步** (Account and sync).
+Each Clumsies account has a private memory library. Select your avatar in the upper right to see the current account and sync status. Choose **设置 → 账号与同步** (Account and sync) to manage sync on this computer.
 
 ## Sign in {#desktop}
 
@@ -19,11 +19,11 @@ Browser links expire in five minutes. Use **取消授权** to cancel a pending a
 ## Sync another computer
 
 1. On the first device, enable **同步个人记忆** (sync memories) under **设置 → 账号与同步**. Choose **立即同步** (sync now) and check for pending uploads or errors.
-2. On the second device, use the same sign-in method and account, enable sync and choose **立即同步**. Check a familiar preference in **记忆**.
+2. On the second device, use the same sign-in method and account, enable sync and choose **立即同步**. Use the search field at the top of the window to find a familiar preference.
 3. Authorize your agents separately on the new device under **接入与导入**. Access permissions are local.
 
 By default, memories, conversation summaries and source references sync. Summaries can include excerpts. Originals stay local by default. Read [what sync and deletion affect](./guides/memory) before enabling **同步对话原文** on both devices.
 
 ## Sign out or switch accounts
 
-Sync pending changes before signing out. **退出登录** removes the local credential and stops agent access while retaining the local library. Another account opens a separate library. Sign back into the original account to return to its local records. If records are missing, check your sign-in method before [troubleshooting sync](./performance/observability-runbook).
+Sync pending changes before signing out. Select your avatar, choose **退出登录** (sign out) and confirm. Clumsies removes the local credential and stops agent access while retaining the local library. Another account opens a separate library. Sign back into the original account to return to its local records. If records are missing, check your sign-in method before [troubleshooting sync](./performance/observability-runbook).

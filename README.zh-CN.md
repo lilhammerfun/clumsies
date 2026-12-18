@@ -2,7 +2,9 @@
 
 [English](README.md) · [使用指南](docs/zh/index.md) · [账号与同步](docs/zh/server.md) · [MIT 许可](LICENSE)
 
-Clumsies 为智能体提供个人记忆。告诉它“以后比较方案先给我表格”，下次向接入的智能体询问选型时，它可以取回这项偏好。在桌面端点开记忆，能看到它来自哪次对话，决定是长期沿用、只限这次，还是撤销。
+Clumsies 是智能体的个人记忆系统。它从对话中提取事实、偏好和要求，在后续任务中提供相关记忆。桌面端打开后直接进入[记忆空间](docs/public/space.png)。搜索名称或一句话，点图上的节点和连线，在右侧核对来源、更正或撤销记忆。
+
+[在不同项目中使用记忆](docs/zh/guides/projects.md)用五条命令演示如何区分项目要求、查找事实并核对关系的来源。
 
 ## 运行开发版
 
@@ -24,8 +26,64 @@ curl -fsS http://127.0.0.1:8080/health
 bun run dev
 ```
 
-输入测试邮箱，点「发送验证码」。默认开发数据库未配置 Resend 时，打开服务终端显示的 `Local development inbox` 链接查看验证码。输入六位数字，点「登录」。正式版使用 Clumsies 云端，开发版默认连接本机。两者的后台服务和登录状态相互独立，开发版数据目录为同级的 `Personal Dev`。
+1. 输入测试邮箱，点「发送验证码」。默认开发数据库未配置 Resend 时，打开服务终端显示的 `Local development inbox` 链接查看验证码。输入六位数字，点「登录」。正式版使用 Clumsies 云端，开发版默认连接本机。两者的后台服务和登录状态相互独立，开发版数据目录为同级的 `Personal Dev`。
+2. 点击「开始接入」，或从右上角头像打开「设置 → 接入与导入」。选择 Codex 或 Claude Code。检查宿主中的钩子并确认信任，再开启一段新对话。也可只导入自己选择的一份 JSONL 会话。
+3. 明确说出一项偏好。在顶部搜索框中找到它，核对适用条件，展开来源查看原话。「设置 → 检索与保留」控制检索时间上限。
 
-## 开源协议
+[第一条记忆](docs/zh/quickstart/index.md)包含无需修改 Codex 或 Claude Code 配置的命令行示例。接入会写入本机配置，关闭窗口后后台服务仍可响应。默认同步记忆与经历摘要，摘要可含原话片段。对话原文默认只保留在本机。请先阅读[记忆权限、自动清理与删除](docs/zh/guides/memory.md)。
 
-[MIT](LICENSE) © 2026 Clumsies Lab
+## 在浏览器中检查桌面界面
+
+安装依赖并启动 Docker 后，在仓库根目录运行 `bun run preview:desktop`。预览使用 Python 3、Rust 和 Node.js（20.19 及以上的 20.x 版本或 22.12+），无需另开开发服务器。
+
+打开[本机预览](http://127.0.0.1:1421/)，搜索 Clumsies 并选择该项目。在详情面板中，点击 HawDB 可切换到这个节点。点击「数据库」可展开相关记忆，再点击记忆内容即可查看来源。
+
+预览使用临时账号和示例库，按 Ctrl+C 停止后清除。节点和连线使用 SVG，方便逐项批注。[切换到桌面端的 Canvas 渲染](http://127.0.0.1:1421/?renderer=canvas)可比对绘制效果。登录、同步、接入和文件导入请用桌面端验证。
+
+## 检查与打包
+
+```sh
+bun run check && bun run test && bun run build
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace -- --test-threads=1
+bun run verify:memory
+python3 dev/verify-personal.py
+bun run build:docs && bun dev/check-docs-search.mjs && python3 dev/check-doc-assets.py
+```
+
+Rust 测试按真实时间执行首轮 40 ms 检索，串行运行可减少同时读写多个库造成的干扰。
+
+`bun run verify:memory` 使用优化构建，在隔离的本机库中分别实时接入和导入[同一组合成会话](crates/clumsiesd/src/personal/tests/quality.json)。检查身份、关系、来源、更正和补查，输出各项分母及失败样本编号。无需登录、Docker 或模型密钥。
+
+按[服务配置](docs/zh/guides/agent-runtime.md)设置 SystemOne 接口、模型和凭据。使用[自建 CPU 服务](deploy/systemone/README.md)时设置 `CLUMSIES_SYSTEMONE_MODE=background`。以下命令只发送合成数据，不读取日常个人库。使用付费接口会产生相应费用。
+
+- `bun run verify:systemone` 检查 8 条反馈，报告耗时、误判、漏补查、误补查和意外分数。
+- `bun run verify:systemone:full` 增加三组共 116 条反馈和 16 条同名指代判断。在后台模式下还验证结果写入和重放。
+- `bun run verify:personal --release --systemone` 用临时账号验证两段合成对话。明确指出遗漏时当轮补查，仅在后台识别出遗漏时维持当轮额度。两种情况都检查重放，结束时撤权。需要 Docker 和后台模式。
+
+`python3 dev/verify-personal.py` 使用临时目录和独立 PostgreSQL，检查注册、接入、同名拆分与合并、历史查询、负反馈、跨设备同步、原件丢弃和账号隔离。`--oidc` 额外启动临时身份服务，验证浏览器登录与再次登录。`--offline` 仅检查未登录、重启和 MCP 协议。
+
+运行 `python3 dev/verify-personal.py --measure-recall` 可额外在独立临时账号写入 124 条知识，分别按当前项目、指定事实、两步关系和跨项目举例查询，每组 30 次。每组应返回 30/30，误用其他项目的要求会导致检查失败。`p95 search` 是本机检索的第 95 百分位耗时，`p95 CLI` 还包含进程启动和本机通信。结果随设备和负载变化。
+
+[事实抽取](crates/clumsiesd/src/personal/analysis/extractor.rs)使用 Chronicle Core 的实体和关系模板，[有效期计算](crates/clumsiesd/src/personal/world/temporal.rs)复用其时间规则。Clumsies 在本机核对项目、证据和冲突条件，数据保存在 HawDB。
+
+可选的中文抽取测试需要本机能输出 JSON 的 Chat Completions 服务。将下面的端口和模型名改为本机配置。测试只发送合成材料。第一次抽取的创始人关系应为待确认，第二段独立经历支持后生效，在另一个项目中也能查到。
+
+```sh
+CLUMSIES_EXTRACTOR_URL=http://127.0.0.1:8081/v1/chat/completions \
+CLUMSIES_EXTRACTOR_MODEL=Qwen3-4B-Instruct-2507-4bit \
+cargo test --locked -p clumsiesd --lib local_chinese_relation_extraction -- --ignored --nocapture
+```
+
+发布在各系统分别运行 `bun run bundle --bundles app`（macOS）、`bun run bundle --bundles nsis`（Windows）或 `bun run bundle --bundles deb`（Linux）。本地 macOS 包默认临时签名，正式分发另需签名和公证。
+
+| 查找内容 | 入口 |
+| --- | --- |
+| 桌面、命令行、智能体接入 | [Tauri + React](apps/desktop)、[CLI 与 MCP](crates/cli)、[本机协议](crates/bridge) |
+| 项目身份与事实关系 | [跨项目使用记忆](docs/zh/guides/projects.md)、[实体与关系](crates/memory/src/world.rs)、[本机识别](crates/clumsiesd/src/personal/world) |
+| 形成、反馈、召回、遗忘 | [领域规则](crates/memory)、[本机服务与 HawDB](crates/clumsiesd/src/personal) |
+| 账号和个人云端 | [Axum 与 PostgreSQL](crates/server)、[运行排查](docs/zh/performance/observability-runbook.md) |
+| 验证和发布 | [验收脚本](dev/verify-personal.py)、[构建工作流](.github/workflows/ci.yml)、[安装包工作流](.github/workflows/release.yml) |
+
+退出桌面后可用 `target/debug/clumsies stop` 停止本机记忆服务。按 Ctrl+C 停止开发服务，`bun run dev:infra:down` 停止开发数据库并保留卷。

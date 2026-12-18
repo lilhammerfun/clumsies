@@ -4,7 +4,17 @@ Install the desktop app and sign in to connect your agents. Memories can sync be
 
 ## Install the desktop app
 
-The desktop app runs on macOS, Windows and Linux. [Download Clumsies](https://clumsies.ai/?lang=en#downloads), then sign in with an email code, Google or GitHub. First sign-in creates your personal library. Use the same method and account on every device.
+[Download the 0.21.1 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.1/SHA256SUMS) lists the expected checksums.
+
+| System | Installation |
+| --- | --- |
+| macOS 12 or later, Apple silicon | Open the DMG and drag Clumsies into Applications. Intel Macs are unsupported |
+| Windows x64 | Run the EXE installer. Requires WebView2 and the [Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) |
+| Debian 13, x64 or ARM64 | Open the matching DEB in the system package installer and install its dependencies |
+
+The macOS build has no Apple notarization. The Windows installer is unsigned. Keep system protections enabled if installation is blocked. Checksums only confirm that the download matches the published file.
+
+If you see **重启并继续** (Restart and continue), close any older Clumsies windows and select that button to restart the local service. The first time you open your library, Clumsies updates the local index and keeps your memories and original messages. Older versions cannot open the upgraded library.
 
 ## Create a personal library
 
@@ -17,13 +27,13 @@ Use the same method each time. Signing in with an email code and with Google ope
 
 ## Teach a preference
 
-1. Choose **开始接入** and [connect Codex or Claude Code](../guides/agent-runtime). To share preferences between them, connect both.
-2. In a new conversation, say “Always use a table first when comparing options.” Open **画像** (portrait) and select the new preference. Choose **查看原话** to read your original message.
-3. Start another conversation or switch to the other connected app. Ask it to compare local and cloud backups. Open **经历** (experiences), select the new request and expand **检索记录** (recall history). This shows what Clumsies offered. Check the answer to see how the agent used it.
+1. Choose **开始接入** in an empty library or open **设置 → 接入与导入** from your avatar in the upper right. [Connect Codex or Claude Code](../guides/agent-runtime). To share preferences between them, connect both.
+2. In a project, say “In this project, always use a table first when comparing options.” In Clumsies, choose **筛选记忆 → 偏好与要求** (preferences and instructions) at the top of the window. Open the new preference and choose **查看原话** to read your original message.
+3. Stay in the same project and start another conversation in either connected app. Ask it to compare local and cloud backups. Choose **筛选记忆 → 对话** (conversations), select the new request and expand **检索记录** (recall history). This shows what Clumsies offered. Check the answer to see how the agent used it.
 
 ## Correct the result
 
-Open the preference in **记忆** (memories) and choose **更正**. Ask the agent to explain constraints before presenting the table. Review the guidance and scope, then choose **保存更正**. Future matches use the new version. You can still see the earlier version in **版本记录** and read the original message under **当时的对话**.
+Open the preference and choose **更正** (edit). Ask the agent to explain constraints before presenting the table. Review the guidance, scope and project (**适用项目**), then choose **保存更正**. Future matches use the new version. You can still see the earlier version in **版本记录** and read the original message under **查看原话**. For facts shared across projects, see [Memory across projects](../guides/projects).
 
 ## Use a second computer
 
@@ -44,3 +54,21 @@ In a second terminal at the same root, verify the response includes `ok`, then s
 curl -fsS http://127.0.0.1:8080/health
 bun run dev
 ```
+
+### Run the example without editing host files
+
+For this example only, use a **new test account with no connected hosts**. Setting `hosts` replaces the local allowlist. The following UTF-8 inputs say “In this project, give me a table first for comparisons” and “Compare two storage options.”
+
+```sh
+echo '{"hosts":["demo"]}' | target/debug/clumsies configure
+echo '以后在这个项目里比较方案，先给我表格。' | target/debug/clumsies prompt --host demo --project 星河 --session first --event user-1
+target/debug/clumsies list instructions
+echo '比较两种存储方案' | target/debug/clumsies recall --host demo --project 星河 --session second --event lookup-1
+target/debug/clumsies sync
+```
+
+The result should include an active comparison rule for 星河. Find the rule and its sources in `hits`. The lookup records its allowance in `record.allowance` and elapsed time in `elapsed_us`. If the index is still building, check `status` and retry with a fresh event ID. A `pending` count of zero means the local queue drained. Check `pending_devices` separately. Remove the test grant with `echo '{"hosts":[]}' | target/debug/clumsies configure`.
+
+### Shut down
+
+Close the window and run `target/debug/clumsies stop`. Stop the service with Ctrl+C and run `bun run dev:infra:down` to keep the database volume while shutting down development infrastructure.

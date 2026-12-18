@@ -25,6 +25,9 @@
     "verify:systemone": "CLUMSIES_SYSTEMONE_EVAL=1 cargo test --locked -p clumsiesd --lib systemone_feedback_evaluation -- --ignored --nocapture --test-threads=1"
   },
   "devDependencies": {
+    "@mdit/plugin-katex": "0.24.1",
+    "katex": "0.16.45",
+    "markdown-it": "14.3.4",
     "minisearch": "^7.2.0",
     "vitepress": "^1.6.4"
   },
