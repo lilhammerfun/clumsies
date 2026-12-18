@@ -75,7 +75,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "All",
           "datasource": {
             "type": "prometheus",
@@ -84,7 +84,7 @@
         },
         {
           "refId": "B",
-          "expr": "(sum by(status)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(status)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "HTTP {{status}}",
           "datasource": {
             "type": "prometheus",
@@ -140,7 +140,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "All",
           "datasource": {
             "type": "prometheus",
@@ -149,7 +149,7 @@
         },
         {
           "refId": "B",
-          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "Successful",
           "datasource": {
             "type": "prometheus",
@@ -158,7 +158,7 @@
         },
         {
           "refId": "C",
-          "expr": "(sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{status_class}}",
           "datasource": {
             "type": "prometheus",
@@ -214,7 +214,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(histogram_quantile(0.5, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.5, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -223,7 +223,7 @@
         },
         {
           "refId": "B",
-          "expr": "(histogram_quantile(0.95, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.95, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -232,7 +232,7 @@
         },
         {
           "refId": "C",
-          "expr": "(histogram_quantile(0.99, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.99, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "p99",
           "datasource": {
             "type": "prometheus",
@@ -282,7 +282,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(topk(8, sum by(route)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) - sum by(route)(increase(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",le=~\"1|1[.]0\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(topk(8, sum by(route)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) - sum by(route)(increase(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",le=~\"1|1[.]0\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{route}}",
           "datasource": {
             "type": "prometheus",
@@ -332,7 +332,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(topk(8,sum by(route)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(topk(8,sum by(route)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{route}}",
           "datasource": {
             "type": "prometheus",
@@ -382,7 +382,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) / (sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) > 0) * 100) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "((sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) / (sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) > 0) * 100) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "5xx",
           "datasource": {
             "type": "prometheus",
@@ -426,7 +426,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "5xx",
           "datasource": {
             "type": "prometheus",
@@ -470,7 +470,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(clumsies_http_business_requests_started_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(rate(clumsies_http_business_requests_started_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "Started",
           "datasource": {
             "type": "prometheus",
@@ -479,7 +479,7 @@
         },
         {
           "refId": "B",
-          "expr": "(sum by(outcome)(rate(clumsies_http_business_requests_terminated_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(outcome)(rate(clumsies_http_business_requests_terminated_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -547,7 +547,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(histogram_quantile(0.95,sum by(le,status_class)(rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on(status_class) (sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.95,sum by(le,status_class)(rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on(status_class) (sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{status_class}} p95",
           "datasource": {
             "type": "prometheus",
@@ -603,7 +603,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service=\"server\"} | json method=\"span.method\", route=\"span.route\", duration_ms=\"fields.duration_ms\", message=\"fields.message\", request_id=\"span.request_id\", status=\"fields.status\" | message=\"http request completed\" | route!~\"/metrics|/api/v1/admin/health\" | route=~\"${route:regex}\" | method=~\"${method:regex}\" | duration_ms > 1000 | __error__=\"\" | line_format \"{{.route}} · {{.duration_ms}} ms · HTTP {{.status}} · request_id={{.request_id}}\"",
+          "expr": "{service=\"server\"} | json method=\"span.method\", route=\"span.route\", duration_ms=\"fields.duration_ms\", message=\"fields.message\", request_id=\"span.request_id\", status=\"fields.status\" | message=\"http request completed\" | route!~\"/metrics|/health\" | route=~\"${route:regex}\" | method=~\"${method:regex}\" | duration_ms > 1000 | __error__=\"\" | line_format \"{{.route}} · {{.duration_ms}} ms · HTTP {{.status}} · request_id={{.request_id}}\"",
           "legendFormat": "",
           "datasource": {
             "type": "loki",
@@ -870,9 +870,9 @@
         },
         {
           "id": 10,
-          "title": "Commit records · 1h",
+          "title": "Personal libraries",
           "type": "timeseries",
-          "description": "Retained Commit records created within the last hour, sampled every five minutes.",
+          "description": "Total registered libraries.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -886,8 +886,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_commits_created_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Commit",
+              "expr": "(clumsies_accounts) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "Personal libraries",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -914,9 +914,9 @@
         },
         {
           "id": 11,
-          "title": "Draft records · 1h",
+          "title": "Devices · 1h",
           "type": "timeseries",
-          "description": "Retained Draft records created within the last hour, sampled every five minutes.",
+          "description": "Distinct devices that synced in the last hour.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -930,8 +930,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_drafts_created_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Draft",
+              "expr": "(clumsies_devices_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "Devices · 1h",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -958,9 +958,9 @@
         },
         {
           "id": 12,
-          "title": "Review records · 1h",
+          "title": "Active logins",
           "type": "timeseries",
-          "description": "Retained Review records created within the last hour, sampled every five minutes.",
+          "description": "Unexpired authentication sessions.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -974,8 +974,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_reviews_created_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Review",
+              "expr": "(clumsies_active_sessions) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "Active logins",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1002,9 +1002,9 @@
         },
         {
           "id": 13,
-          "title": "Draft states",
+          "title": "Stored records",
           "type": "timeseries",
-          "description": "Retained Draft records grouped by lifecycle state.",
+          "description": "Records by type, excluding deletions.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1018,7 +1018,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_drafts) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "expr": "(clumsies_memory_records) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
               "legendFormat": "{{status}}",
               "datasource": {
                 "type": "prometheus",
@@ -1031,56 +1031,7 @@
               "unit": "short",
               "noValue": "No data"
             },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "open"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "Open"
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "submitted"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "Submitted"
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "merged"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "Merged"
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "discarded"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "Discarded"
-                  }
-                ]
-              }
-            ]
+            "overrides": []
           },
           "options": {
             "legend": {
@@ -1094,9 +1045,9 @@
         },
         {
           "id": 14,
-          "title": "Open Draft net change",
+          "title": "Net knowledge change per hour",
           "type": "timeseries",
-          "description": "Six-hour fitted change in open Draft counts, expressed per hour.",
+          "description": "Hourly trend in the number of knowledge records over six hours.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1110,8 +1061,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(deriv(clumsies_drafts{status=\"open\"}[6h]) * 3600) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Net change",
+              "expr": "(deriv(clumsies_memory_records{status=\"knowledge\"}[6h]) * 3600) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "Net knowledge change per hour",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1138,9 +1089,9 @@
         },
         {
           "id": 15,
-          "title": "Conflicting Drafts",
+          "title": "Devices behind",
           "type": "timeseries",
-          "description": "Valid conflict candidates matching the current Draft version, base and main ref.",
+          "description": "Devices yet to receive the latest changes.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1154,8 +1105,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_drafts_with_reconciliation_conflicts) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Draft",
+              "expr": "(clumsies_pending_devices) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "Devices behind",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1182,9 +1133,9 @@
         },
         {
           "id": 16,
-          "title": "Unread notification receipts",
+          "title": "Deletions pending",
           "type": "timeseries",
-          "description": "Stored unread notification receipts, including archived or inaccessible records.",
+          "description": "Devices that have not acknowledged a deletion.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1198,8 +1149,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_inbox_unread_records) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Receipts",
+              "expr": "(clumsies_pending_privacy_devices) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "Deletions pending",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1226,9 +1177,9 @@
         },
         {
           "id": 17,
-          "title": "Open Draft creation age",
+          "title": "Longest time offline",
           "type": "timeseries",
-          "description": "Longest time since creation among open Drafts; zero when none exist.",
+          "description": "Time since the oldest pending device last connected, or zero when caught up.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1242,8 +1193,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "((clumsies_oldest_open_draft_age_seconds / 86400) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))) and on(job,instance) (clumsies_oldest_open_draft_age_seconds >= 0)) or on(job,instance) (((0 * clumsies_oldest_open_draft_age_seconds - 2) and on(job,instance) (clumsies_oldest_open_draft_age_seconds < 0)) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))))",
-              "legendFormat": "Since creation",
+              "expr": "((clumsies_oldest_pending_device_age_seconds / 86400) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))) and on(job,instance) (clumsies_oldest_pending_device_age_seconds >= 0)) or on(job,instance) (((0 * clumsies_oldest_pending_device_age_seconds - 2) and on(job,instance) (clumsies_oldest_pending_device_age_seconds < 0)) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))))",
+              "legendFormat": "Longest time offline",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1289,7 +1240,7 @@
         "name": "route",
         "label": "Route",
         "type": "query",
-        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/api/v1/admin/health\"}, route)",
+        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/health\"}, route)",
         "current": {
           "text": "$__all",
           "value": "$__all"
@@ -1308,7 +1259,7 @@
         "name": "method",
         "label": "Method",
         "type": "query",
-        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/api/v1/admin/health\"}, method)",
+        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/health\"}, method)",
         "current": {
           "text": "$__all",
           "value": "$__all"

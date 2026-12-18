@@ -1,0 +1,19 @@
+...@theme
+direction: right
+# 图名: 智能体记忆对象关系图
+# 重绘命令 d2 --layout=tala objects.d2 objects.svg
+experience: 经历
+observation: 观察
+feedback: 反馈
+recall: 召回记录 {class: focus}
+episode: 情景记忆
+semantic: 语义记忆
+evidence: 证据
+experience -> observation: "归集 1..*"
+experience -> feedback: "关联 0..*"
+feedback -> recall: "追溯先前召回"
+episode -> experience: "对应 1 段"
+semantic -> evidence: "依据或反例"
+evidence -> observation: "指向来源"
+recall -> semantic: "引用认识"
+recall -> episode: "引用情景"

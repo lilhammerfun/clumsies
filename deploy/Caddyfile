@@ -43,6 +43,25 @@ app.clumsies.ai {
 	@metrics path /metrics
 	respond @metrics 404
 
+	# The CPU decision server exposes only the authenticated inference API.
+	@systemone {
+		method POST
+		path /v1/systemone
+	}
+	request_body @systemone {
+		max_size 64KB
+	}
+	reverse_proxy @systemone clumsies-decisions:11435 {
+		rewrite /v1/systemone
+		header_up -Cookie
+		header_up -Referer
+		header_up X-Request-ID {http.request.uuid}
+		transport http {
+			dial_timeout 3s
+			response_header_timeout 45s
+		}
+	}
+
 	reverse_proxy server:8080 {
 		header_up X-Request-ID {http.request.uuid}
 	}

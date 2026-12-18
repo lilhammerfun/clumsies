@@ -16,7 +16,7 @@ on:
   workflow_call:
     outputs:
       deployed:
-        description: Whether the site and Caddy deployment actually completed
+        description: Whether the static site deployment actually completed
         value: ${{ jobs.deploy.outputs.deployed }}
     secrets:
       SITE_DEPLOY_HOST:
@@ -100,7 +100,7 @@ jobs:
           } >> "$HOME/.ssh/config"
           chmod 600 "$HOME/.ssh/config"
 
-      - name: Deploy docs and official site
+      - name: Publish docs and homepage against verified downloads
         run: deploy/site.sh production-site
 
       - name: Record completed deployment

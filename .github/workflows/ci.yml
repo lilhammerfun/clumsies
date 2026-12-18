@@ -17,7 +17,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  CLUMSIES_AGENT_RUNTIME_BUILD_ID: ci-${{ github.sha }}
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_INCREMENTAL: "0"
 
 jobs:
   changes:
@@ -28,10 +29,7 @@ jobs:
       docs: ${{ steps.impact.outputs.docs }}
       scripts: ${{ steps.impact.outputs.scripts }}
       server: ${{ steps.impact.outputs.server }}
-      daemon: ${{ steps.impact.outputs.daemon }}
-      macos: ${{ steps.impact.outputs.macos }}
-      runtime: ${{ steps.impact.outputs.runtime }}
-      package: ${{ steps.impact.outputs.package }}
+      desktop: ${{ steps.impact.outputs.desktop }}
       server_image: ${{ steps.impact.outputs.server_image }}
       server_delivery: ${{ steps.impact.outputs.server_delivery }}
       site_delivery: ${{ steps.impact.outputs.site_delivery }}
@@ -46,234 +44,109 @@ jobs:
         run: python3 dev/ci_impact.py plan
 
   checks:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Install boundary checker dependency
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes ripgrep
-      - name: Test CI selection, gates, and deployment freshness
+      - name: Validate CI selection and branch protection gates
         run: |
           python3 -m unittest discover -s dev -p 'test_ci_impact.py' -v
+          python3 dev/validate-pr-template.py --self-test
           python3 dev/check-doc-assets.py --self-test
-      - name: Validate workflow syntax
-        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-      - name: Check repository and Agent runtime boundaries
-        run: |
-          sh dev/check-agent-runtime-boundary.sh
-          sh dev/check-retired-terms.sh
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 
   scripts:
     needs: changes
     if: needs.changes.outputs.scripts == 'true'
-    timeout-minutes: 10
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Install script tools
+      - name: Check deployments and rollback
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes ripgrep
-
-      - name: Check deployment scripts
-        run: |
-          bash -n deploy/server/*.sh
-          shellcheck deploy/server/*.sh
-          bash -n deploy/site.sh
-          shellcheck deploy/site.sh
+          shellcheck deploy/server/*.sh deploy/downloads/*.sh deploy/site.sh deploy/observability/deploy.sh
           bash deploy/server/server-release-test.sh
-
-      - name: Check Agent runtime boundary
+          docker compose config --quiet
+          CLUMSIES_DB_PASSWORD=unused CLUMSIES_PUBLIC_ORIGIN=https://example.invalid CLUMSIES_SERVER_IMAGE=localhost/unused:test \
+            docker compose -f compose.production.yml config --quiet
+      - name: Verify monitoring on disposable services
         run: |
-          shellcheck dev/check-agent-runtime-boundary.sh
-
-      - name: Check observability configuration, collection and alert behavior
-        run: |
-          sh -n deploy/observability/host/clumsies-observability-metrics
           shellcheck deploy/observability/host/clumsies-observability-metrics
           python3 deploy/observability/test.py
           python3 deploy/observability/test-delivery.py
-          shellcheck deploy/observability/deploy.sh
-
-      - name: Check macOS packaging scripts
-        run: |
-          shellcheck apps/macos/Scripts/archive-adhoc.sh \
-            apps/macos/Scripts/archive-release.sh apps/macos/Scripts/create-dmg.sh \
-            apps/macos/Scripts/embed-daemon.sh apps/macos/Scripts/generate-appcast.sh \
-            apps/macos/Scripts/ensure-update-feeds.sh apps/macos/Scripts/test-update-feeds.sh \
-            apps/macos/Scripts/test-distribution-package.sh apps/macos/Scripts/test-runtime-package.sh \
-            apps/macos/Scripts/test.sh apps/macos/Scripts/install-cli.sh \
-            apps/macos/Scripts/test-cli-install.sh crates/clumsiesd/packaging/shell-path.sh
-          sh apps/macos/Scripts/test-update-feeds.sh
-
-      - name: Check retired terminology
-        run: |
-          shellcheck dev/check-retired-terms.sh
-
-      - name: Check worktree Dev scripts
-        run: |
-          for script in dev/dev-instance.sh dev/dev-instance-test.sh dev/dev-server.sh apps/macos/Scripts/promote-debug.sh apps/macos/Scripts/promote-debug-test.sh; do
-            sh -n "$script"
-          done
-          shellcheck dev/dev-instance.sh dev/dev-instance-test.sh dev/dev-server.sh apps/macos/Scripts/promote-debug.sh apps/macos/Scripts/promote-debug-test.sh
-          sh apps/macos/Scripts/promote-debug-test.sh
-          docker compose config -q
-          docker compose --env-file .env.example -f compose.production.yml config -q
 
   docs:
     needs: changes
     if: needs.changes.outputs.docs == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - name: Install docs dependencies
-        run: bun install --frozen-lockfile
-      - name: Check README and static site assets
-        run: python3 dev/check-doc-assets.py
-      - name: Build docs and check bilingual search
-        run: |
-          bun run build
-          bun dev/check-docs-search.mjs
+        with:
+          bun-version: 1.3.5
+      - run: bun install --frozen-lockfile
+      - run: bun run build:docs
+      - run: python3 dev/check-doc-assets.py
+      - run: bun dev/check-site.mjs
+      - run: bun dev/check-docs-search.mjs
+
+  desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/desktop
+      - run: bun run check
+      - run: bun run test
+      - run: bun run build
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # The recall suite enforces a real 40 ms first pass across local database reads.
+      - run: cargo test --locked --workspace -- --test-threads=1
+      - run: cargo build --locked --workspace --bins
+      - name: Exercise the local protocol in an isolated local profile
+        run: python dev/verify-personal.py --offline --skip-build
 
   server:
     needs: changes
     if: needs.changes.outputs.server == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
-        with:
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Check Server formatting and lints
+      - uses: Swatinem/rust-cache@v2
+      - name: Test real authentication, sync, restart and account separation
         run: |
-          cargo fmt -p server --check
-          cargo clippy --locked -p server --all-targets -- -D warnings
-      - name: Check Server documentation
-        env:
-          RUSTDOCFLAGS: -D warnings
-        run: cargo doc --locked -p server --no-deps --document-private-items
-      - name: Run Server tests against isolated infrastructure
-        run: cargo test --locked -p server
-
-  daemon:
-    needs: changes
-    if: needs.changes.outputs.daemon == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
-      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
-        with:
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Check daemon formatting
-        run: cargo fmt -p clumsiesd --check
-      - name: Run daemon unit, lifecycle, and real Server integration tests
-        run: cargo test --locked -p clumsiesd
-
-  macos:
-    needs: changes
-    if: needs.changes.outputs.macos == 'true'
-    runs-on: macos-26
-    timeout-minutes: 20
-    env:
-      CLUMSIES_MACOS_DERIVED_DATA: ${{ github.workspace }}/.ci-derived
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-macos
-      - name: Check native task boundary
-        run: |
-          just --list
-          if grep -i bun justfile; then
-            echo 'native macOS recipes must not invoke Bun' >&2
-            exit 1
-          fi
-          for recipe in build-macos test-macos test-macos-live test-macos-package install-macos promote-debug-macos dev-macos dev-macos-status dev-macos-logs dev-macos-down dev-macos-reset test-dev-macos; do
-            just --dry-run "$recipe"
-          done
-          just --dry-run dev-macos-preview preview.json
-      - name: Run native macOS tests in both languages
-        run: just test-macos
-
-  runtime:
-    needs: changes
-    if: needs.changes.outputs.runtime == 'true'
-    runs-on: macos-26
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
-        with:
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Test terminal CLI and shell command installation
-        run: |
-          cargo test --locked -p clumsiesd --bin clumsies
-          sh apps/macos/Scripts/test-cli-install.sh
-      - name: Check worktree Dev lifecycle
-        run: sh dev/dev-instance-test.sh
-      - name: Lint macOS daemon
-        run: cargo clippy --locked -p clumsiesd -- -D warnings
-      - name: Run Agent runtime process and XPC integration
-        run: cargo test --locked -p clumsiesd --test agent_runtime_xpc_e2e -- --nocapture
-
-  package:
-    needs: changes
-    if: needs.changes.outputs.package == 'true'
-    runs-on: macos-26
-    timeout-minutes: 25
-    env:
-      CLUMSIES_MACOS_DERIVED_DATA: ${{ github.workspace }}/.ci-derived
-      CLUMSIES_MACOS_PACKAGE_TEST_DERIVED_DATA: ${{ github.workspace }}/.ci-derived
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup-macos
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
-        with:
-          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-      - name: Build and verify the signed Agent runtime package
-        run: just test-macos-package
-      - name: Build and verify the ad-hoc release DMG and stable feed settings
-        env:
-          CLUMSIES_BUILD_NUMBER: ${{ github.run_number }}
-        run: sh apps/macos/Scripts/archive-adhoc.sh release
+          cargo test --locked -p server -- --include-ignored --test-threads=1
+          cargo test --locked -p clumsiesd --lib personal::tests::cloud -- --ignored --test-threads=1
+          python3 dev/verify-personal.py --oidc
 
   server_image:
     needs: changes
     if: needs.changes.outputs.server_image == 'true'
-    uses: docker/github-builder/.github/workflows/build.yml@v1
-    with:
-      output: image
-      push: false
-      sign: 'false'
-      context: .
-      file: ./crates/server/Dockerfile
-      platforms: linux/amd64,linux/arm64
-      cache: true
-      cache-scope: server-ci
-      cache-mode: max
-      meta-images: ghcr.io/lilhammerfun/clumsies-server
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: crates/server/Dockerfile
+          push: false
+          cache-from: type=gha,scope=personal-cloud
+          cache-to: type=gha,mode=max,scope=personal-cloud
 
-  # This check always resolves, even when detection or a dependency fails.
   build:
     if: always()
-    needs: [changes, checks, scripts, docs, server, daemon, macos, runtime, package, server_image]
+    needs: [changes, checks, scripts, docs, server, desktop, server_image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

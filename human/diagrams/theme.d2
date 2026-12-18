@@ -1,0 +1,61 @@
+# 软件工程图共用主题
+# 正文小节提供可见标题。图源中的「# 图名: …」只用于 SVG 的可访问名称。
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: 0
+    pad: 28
+    theme-overrides: {
+      N1: "#202124"
+      N2: "#3C4043"
+      N3: "#5F6368"
+      N4: "#80868B"
+      N5: "#BDC1C6"
+      N6: "#F1F3F4"
+      N7: "#FFFFFF"
+      B1: "#BDC1C6"
+      B2: "#BDC1C6"
+      B3: "#FFFFFF"
+      B4: "#FFFFFF"
+      B5: "#FFFFFF"
+      B6: "#FFFFFF"
+      AA2: "#5F6368"
+      AA4: "#FFFFFF"
+      AA5: "#FFFFFF"
+      AB4: "#FFFFFF"
+      AB5: "#FFFFFF"
+    }
+  }
+}
+
+# 只匹配已声明的连线，保留 D2 时序图的生命线、交互组和原生箭头。
+(*** -> ***)[*].style.stroke: "#3C4043"
+(*** <-> ***)[*].style.stroke: "#3C4043"
+(*** -- ***)[*].style.stroke: "#3C4043"
+
+classes: {
+  group: {
+    style: {
+      fill: "#F1F3F4"
+      stroke: "#BDC1C6"
+      stroke-width: 1
+      font-color: "#1E54C9"
+      font-size: 20
+      bold: true
+    }
+  }
+  focus: {
+    style: {
+      fill: "#E8F4FF"
+      stroke: "#1E54C9"
+      font-color: "#202124"
+    }
+  }
+  note: {
+    shape: text
+    style: {
+      font-color: "#5F6368"
+      font-size: 14
+    }
+  }
+}

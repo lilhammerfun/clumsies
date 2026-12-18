@@ -61,16 +61,17 @@ for name in ("overview", "api", "web", "infrastructure"):
 
 api_dashboard = json.loads((root / "grafana/dashboards/clumsies-api.json").read_text())
 series = {
-    "clumsies_commits_created_last_hour": "3x359 2",
-    "clumsies_drafts_created_last_hour": "10x360",
-    "clumsies_reviews_created_last_hour": "1x360",
-    'clumsies_drafts{status="open"}': "0+1x360",
-    'clumsies_drafts{status="submitted"}': "1x360",
-    'clumsies_drafts{status="merged"}': "0x360",
-    'clumsies_drafts{status="discarded"}': "0x360",
-    "clumsies_drafts_with_reconciliation_conflicts": "2x360",
-    "clumsies_inbox_unread_records": "2x360",
-    "clumsies_oldest_open_draft_age_seconds": "6220800x360",
+    "clumsies_accounts": "3x359 2",
+    "clumsies_devices_last_hour": "10x360",
+    "clumsies_active_sessions": "1x360",
+    'clumsies_memory_records{status="knowledge"}': "0+1x360",
+    'clumsies_memory_records{status="experience"}': "1x360",
+    'clumsies_memory_records{status="observation"}': "0x360",
+    'clumsies_memory_records{status="original"}': "0x360",
+    'clumsies_memory_records{status="episode"}': "2x360",
+    "clumsies_pending_devices": "2x360",
+    "clumsies_pending_privacy_devices": "2x360",
+    "clumsies_oldest_pending_device_age_seconds": "6220800x360",
 }
 expected = [2, 10, 1, None, 60, 2, 2, 72]
 expressions = [t["expr"] for p in all_panels(api_dashboard) if p["id"] in range(10, 18)
@@ -89,7 +90,7 @@ checks = [{"expr": f"count(({expr}) == {value})", "eval_time": "6h",
            "exp_samples": [{"labels": "{}", "value": 1}]}
           for expr, value in zip(expressions, expected) if value is not None]
 checks.append({"expr": f'count({expressions[3]})', "eval_time": "6h",
-               "exp_samples": [{"labels": "{}", "value": 4}]})
+               "exp_samples": [{"labels": "{}", "value": 5}]})
 infrastructure = json.loads((root / "grafana/dashboards/clumsies-infrastructure.json").read_text())
 container_cpu = next(p for p in all_panels(infrastructure) if p["id"] == 12)
 assert container_cpu["fieldConfig"]["defaults"]["unit"] == "none"
@@ -159,8 +160,8 @@ for expr, value in ((db_confidence, 1), (host_confidence, 1), (api_age, 0),
                     (infra_panels[31]["targets"][0]["expr"], 1)):
     checks.append({"expr": expr, "eval_time": "6h", "exp_samples": [{"labels": '{__name__="clumsies_database_collection_success"}' if expr == db_confidence else "{}", "value": value}]})
 invalid_creation = dict(series)
-invalid_creation["clumsies_oldest_open_draft_age_seconds"] = "-3600x360"
-invalid_snapshots.append({"name": "future Draft creation", "interval": "1m",
+invalid_creation["clumsies_oldest_pending_device_age_seconds"] = "-3600x360"
+invalid_snapshots.append({"name": "future device timestamp", "interval": "1m",
     "input_series": [{"series": metric, "values": values} for metric, values in invalid_creation.items()],
     "promql_expr_test": [{"expr": expressions[-1], "eval_time": "6h", "exp_samples": [{"labels": "{}", "value": -2}]}]})
 stale_host = dict(series)

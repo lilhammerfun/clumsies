@@ -6,19 +6,18 @@ tests:
   - name: workflow activity is not an operational failure
     interval: 1m
     input_series:
-      # Old, growing drafts, human conflicts/unread items, and reads without
-      # publication remain dashboard data even beyond every former alert delay.
-      - series: 'clumsies_oldest_open_draft_age_seconds{job="node",instance="node-exporter:9100"}'
+      # A growing memory library and offline devices alone do not imply an outage.
+      - series: 'clumsies_oldest_pending_device_age_seconds{job="node",instance="node-exporter:9100"}'
         values: '6220800+60x780'
-      - series: 'clumsies_drafts{status="open",job="node",instance="node-exporter:9100"}'
+      - series: 'clumsies_memory_records{status="knowledge",job="node",instance="node-exporter:9100"}'
         values: '205+60x780'
-      - series: 'clumsies_drafts_with_reconciliation_conflicts{job="node",instance="node-exporter:9100"}'
+      - series: 'clumsies_pending_devices{job="node",instance="node-exporter:9100"}'
         values: '21x780'
-      - series: 'clumsies_inbox_unread_records{job="node",instance="node-exporter:9100"}'
+      - series: 'clumsies_pending_privacy_devices{job="node",instance="node-exporter:9100"}'
         values: '101x780'
       - series: 'caddy_http_request_duration_seconds_count{code="200",job="caddy"}'
         values: '0+60x780'
-      - series: 'clumsies_commits_created_last_hour{job="node",instance="node-exporter:9100"}'
+      - series: 'clumsies_devices_last_hour{job="node",instance="node-exporter:9100"}'
         values: '10x780'
       - series: 'up{job="node",instance="node-exporter:9100"}'
         values: '1x780'
@@ -42,7 +41,7 @@ tests:
         values: '1x800'
       - series: 'up{job="alertmanager",instance="alertmanager:9093"}'
         values: '1x800'
-      - series: 'up{job="blackbox-public",instance="https://app.clumsies.ai/api/v1/admin/health"}'
+      - series: 'up{job="blackbox-public",instance="https://app.clumsies.ai/health"}'
         values: '1x800'
       - series: 'up{job="blackbox-public",instance="https://docs.clumsies.ai/"}'
         values: '1x800'
@@ -91,7 +90,7 @@ tests:
         values: '1x800'
       - series: 'up{job="alertmanager",instance="alertmanager:9093"}'
         values: '1x800'
-      - series: 'up{job="blackbox-public",instance="https://app.clumsies.ai/api/v1/admin/health"}'
+      - series: 'up{job="blackbox-public",instance="https://app.clumsies.ai/health"}'
         values: '1x800'
       - series: 'up{job="blackbox-public",instance="https://docs.clumsies.ai/"}'
         values: '1x800'

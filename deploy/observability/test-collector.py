@@ -2,6 +2,7 @@
 """Exercise the installed collector against a disposable, fully migrated PostgreSQL."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -11,7 +12,9 @@ repo = root.parents[1]
 production = json.loads(subprocess.check_output([
     "docker", "compose", "--env-file", str(repo / ".env.example"),
     "--file", str(repo / "compose.production.yml"), "config", "--format", "json",
-], text=True))
+], text=True, env={**os.environ, "CLUMSIES_DB_PASSWORD": "unused",
+                   "CLUMSIES_PUBLIC_ORIGIN": "https://example.invalid",
+                   "CLUMSIES_SERVER_IMAGE": "localhost/unused:fixture"}))
 container = subprocess.check_output([
     "docker", "run", "--detach", "--rm", "--network", "none",
     "--env", "POSTGRES_HOST_AUTH_METHOD=trust", "--env", "POSTGRES_USER=metrics_test",
@@ -36,7 +39,7 @@ def collect():
         "docker", "exec", container, "cat", "/var/lib/clumsies-observability/textfile/clumsies.prom",
     ], text=True)
     assert " counter\n" not in output
-    assert "clumsies_commits_total" not in output
+    assert "secret-fixture" not in output
     samples = dict(line.rsplit(" ", 1) for line in output.splitlines() if not line.startswith("#"))
     assert float(samples["clumsies_database_collection_timestamp_seconds"]) > 0
     assert float(samples["clumsies_observability_collection_timestamp_seconds"]) > 0
@@ -83,10 +86,11 @@ SH
 chmod +x /usr/local/bin/systemctl
 """, text=True, check=True, timeout=90)
     empty = collect()
-    assert empty['clumsies_drafts{status="open"}'] == 0
-    assert empty['clumsies_reviews{status="approved"}'] == 0
-    assert empty["clumsies_drafts_with_reconciliation_conflicts"] == 0
-    assert empty["clumsies_oldest_open_draft_age_seconds"] == 0
+    for kind in ("knowledge", "observation", "original", "episode", "experience"):
+        assert empty[f'clumsies_memory_records{{status="{kind}"}}'] == 0
+    assert empty["clumsies_accounts"] == 0
+    assert empty["clumsies_pending_devices"] == 0
+    assert empty["clumsies_oldest_pending_device_age_seconds"] == 0
     assert empty["clumsies_db_active_backends"] == 0  # Excludes the collector itself.
     assert empty["clumsies_db_longest_query_seconds"] == 0
 
@@ -204,93 +208,40 @@ chmod +x /usr/local/bin/systemctl
         idle.wait(timeout=5)
 
     sql("""
-INSERT INTO orgs (org_id, name) VALUES ('o', 'Test');
-INSERT INTO users (user_id, email, role, status) VALUES ('u', 'test@example.invalid', 'owner', 'active');
-INSERT INTO projects (project_id, org_id, name) VALUES ('p', 'o', 'Test');
-INSERT INTO trees (tree_id) VALUES ('t');
-INSERT INTO commits (commit_id, scope, org_id, project_id, tree_id, version, created_at) VALUES
- ('c0', 'project', 'o', 'p', 't', 1, now() - interval '2 hours'),
- ('c1', 'project', 'o', 'p', 't', 2, now() - interval '10 minutes'),
- ('o1', 'org', 'o', NULL, 't', 1, now() - interval '10 minutes'),
- ('deletable', 'project', 'o', 'p', 't', 3, now() - interval '10 minutes');
-INSERT INTO refs (ref_id, ref_name, scope, org_id, project_id, commit_id) VALUES
- ('pr', 'refs/heads/main', 'project', 'o', 'p', 'c1'),
- ('or', 'refs/heads/main', 'org', 'o', NULL, 'o1');
-INSERT INTO drafts (draft_id, project_id, author_user_id, title, resource_scope, resource_kind,
-                    status, daemon_installation_id, base_commit_id, created_at)
-SELECT id, 'p', 'u', id, scope, 'memory', status, 'test', base,
-       now() - CASE WHEN id = 'current-project' THEN interval '72 days' ELSE interval '20 minutes' END
-FROM (VALUES
- ('current-project', 'project', 'open', NULL), ('current-org', 'org', 'submitted', NULL),
- ('old-version', 'project', 'open', NULL), ('old-ref', 'project', 'open', NULL),
- ('invalidated', 'project', 'open', NULL), ('merged', 'project', 'merged', NULL),
- ('discarded', 'project', 'discarded', NULL), ('clean', 'project', 'open', NULL),
- ('old-base', 'project', 'open', 'c0'), ('up-to-date', 'project', 'open', 'c1'),
- ('unevaluated', 'project', 'open', NULL)
-) d(id, scope, status, base);
-INSERT INTO draft_reconciliation_candidates
- (candidate_id, draft_id, draft_version, base_commit_id, current_commit_id, status,
-  base_state, current_state, draft_state, conflicts, invalidated_at)
-SELECT draft_id, draft_id, CASE WHEN draft_id = 'old-version' THEN 0 ELSE version END,
- CASE WHEN draft_id = 'old-base' THEN NULL ELSE base_commit_id END,
- CASE WHEN resource_scope = 'org' THEN 'o1' WHEN draft_id = 'old-ref' THEN 'c0' ELSE 'c1' END,
- CASE WHEN draft_id = 'clean' THEN 'clean' ELSE 'conflicts' END,
- '{}', '{}', '{}', '[]', CASE WHEN draft_id = 'invalidated' THEN now() ELSE NULL END
-FROM drafts WHERE draft_id <> 'unevaluated';
-INSERT INTO reviews (review_id, draft_id, project_id, author_user_id, title, status, created_at) VALUES
- ('r1', 'current-project', 'p', 'u', 'Old', 'open', now() - interval '2 hours'),
- ('r2', 'merged', 'p', 'u', 'Recent', 'merged', now() - interval '20 minutes');
-INSERT INTO inbox_notifications
- (user_id, notification_id, org_id, project_id, kind, target_id, event_key, read_version, archived_version)
-VALUES ('u', 'unread', 'o', 'p', 'shared_update', 'p', 'e', 0, 0),
-       ('u', 'read', 'o', 'p', 'shared_update', 'p', 'e', 1, 0),
-       ('u', 'archived', 'o', 'p', 'shared_update', 'p', 'e', 0, 1);
+INSERT INTO personal.accounts(id, username, cursor, privacy_cursor)
+VALUES (gen_random_uuid(), 'secret-fixture', 4, 3);
+INSERT INTO personal.sessions(token_hash, account, expires_at)
+SELECT n::text, id, now()+n*interval '1 hour' FROM personal.accounts, (VALUES (1),(-1)) t(n);
+INSERT INTO personal.devices(account, id, acknowledged, seen_at)
+SELECT id, gen_random_uuid(), n, now()-age FROM personal.accounts,
+ (VALUES (2,interval '72 days'),(3,interval '1 minute'),(4,interval '-1 hour')) t(n,age);
+INSERT INTO personal.records(account,id,version,seq,kind,erased,sources,body)
+SELECT id, gen_random_uuid(), gen_random_uuid(), n, 'knowledge', n=2, '{}', 'secret-fixture'
+ FROM personal.accounts, (VALUES (1), (2)) t(n);
 """)
     populated = collect()
-    assert populated["clumsies_database_collection_success"] == 1
-    assert populated["clumsies_commits_created_last_hour"] == 3
-    assert populated["clumsies_drafts_created_last_hour"] == 10
-    assert populated["clumsies_reviews_created_last_hour"] == 1
-    assert populated['clumsies_drafts{status="open"}'] == 8
-    assert populated['clumsies_drafts{status="submitted"}'] == 1
-    assert populated['clumsies_reviews{status="approved"}'] == 0
-    assert populated["clumsies_drafts_with_reconciliation_conflicts"] == 2
-    assert populated["clumsies_inbox_unread_records"] == 2
-    assert 72 * 86400 <= populated["clumsies_oldest_open_draft_age_seconds"] < 72 * 86400 + 60
+    assert populated["clumsies_accounts"] == 1
+    assert populated["clumsies_devices_last_hour"] == 1
+    assert populated["clumsies_active_sessions"] == 1
+    assert populated['clumsies_memory_records{status="knowledge"}'] == 1
+    assert populated["clumsies_pending_devices"] == 2
+    assert populated["clumsies_pending_privacy_devices"] == 1
+    assert 72 * 86400 <= populated["clumsies_oldest_pending_device_age_seconds"] < 72 * 86400 + 60
 
-    # Future-created rows remain stored, but cannot count as the last 60 minutes.
-    sql("""
-INSERT INTO commits (commit_id, scope, org_id, project_id, tree_id, version, created_at)
-VALUES ('future-commit', 'project', 'o', 'p', 't', 4, now() + interval '1 day');
-INSERT INTO drafts (draft_id, project_id, author_user_id, title, resource_scope, resource_kind,
-                    status, daemon_installation_id, created_at)
-VALUES ('future-draft', 'p', 'u', 'Future', 'project', 'memory', 'discarded', 'test', now() + interval '1 day');
-INSERT INTO reviews (review_id, draft_id, project_id, author_user_id, title, status, created_at)
-VALUES ('future-review', 'future-draft', 'p', 'u', 'Future', 'merged', now() + interval '1 day');
-""")
-    future_rows = collect()
-    for kind in ('commits', 'drafts', 'reviews'):
-        metric = f'clumsies_{kind}_created_last_hour'
-        assert future_rows[metric] == populated[metric]
-        assert sql(f"SELECT count(*) FROM {kind} WHERE created_at > now();").strip() == '1'
+    sql("UPDATE personal.records SET erased=true; UPDATE personal.devices SET acknowledged=4;")
+    synced = collect()
+    assert synced['clumsies_memory_records{status="knowledge"}'] == 0
+    assert synced["clumsies_pending_devices"] == 0
+    assert synced["clumsies_pending_privacy_devices"] == 0
+    assert synced["clumsies_oldest_pending_device_age_seconds"] == 0
 
-    # Deletion is a decreasing gauge, not a counter reset or a creation spike.
-    sql("DELETE FROM commits WHERE commit_id = 'deletable'; UPDATE drafts SET status = 'discarded';")
-    closed = collect()
-    assert closed["clumsies_commits_created_last_hour"] == 2
-    assert closed['clumsies_drafts{status="open"}'] == 0
-    assert closed['clumsies_drafts{status="submitted"}'] == 0
-    assert closed["clumsies_drafts_with_reconciliation_conflicts"] == 0
-    assert closed["clumsies_oldest_open_draft_age_seconds"] == 0
-
-    # A real SQL error must replace previous samples with an explicit failure.
-    sql("ALTER TABLE drafts RENAME TO unavailable_drafts;")
+    sql("ALTER TABLE personal.devices RENAME TO unavailable;")
     failed = collect()
     assert failed["clumsies_database_collection_success"] == 0
-    assert "clumsies_commits_created_last_hour" not in failed
-    assert 'clumsies_drafts{status="open"}' not in failed
+    assert "clumsies_accounts" not in failed
+    assert 'clumsies_memory_records{status="knowledge"}' not in failed
     assert 'clumsies_unit_last_exit_ok{unit="clumsies-backup.service"}' in failed
-    sql("ALTER TABLE unavailable_drafts RENAME TO drafts;")
+    sql("ALTER TABLE personal.unavailable RENAME TO devices;")
     assert collect()["clumsies_database_collection_success"] == 1
     print("Collector SQL, state transitions, deletion, failure and recovery passed.")
 finally:

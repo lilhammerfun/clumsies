@@ -748,9 +748,9 @@
     },
     {
       "id": 6,
-      "title": "Review connection acquisition latency",
+      "title": "Session and sync connection acquisition latency",
       "type": "timeseries",
-      "description": "Connection acquisition for review create/merge transactions, including wait, validation and connection creation.",
+      "description": "Connection acquisition for session and sync transactions, including wait, validation and connection creation.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -764,7 +764,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(histogram_quantile(0.95,sum by(le,operation,outcome)(rate(clumsies_db_pool_acquire_duration_seconds_bucket{job=\"server\",operation=~\"review_create|review_merge\"}[5m]))) and on(operation,outcome) (sum by(operation,outcome)(increase(clumsies_db_pool_acquire_duration_seconds_count{job=\"server\",operation=~\"review_create|review_merge\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.95,sum by(le,operation,outcome)(rate(clumsies_db_pool_acquire_duration_seconds_bucket{job=\"server\",operation=~\"session|sync\"}[5m]))) and on(operation,outcome) (sum by(operation,outcome)(increase(clumsies_db_pool_acquire_duration_seconds_count{job=\"server\",operation=~\"session|sync\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{operation}} · {{outcome}} p95",
           "datasource": {
             "type": "prometheus",
@@ -781,7 +781,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · acquired p95"
+              "options": "session · acquired p95"
             },
             "properties": [
               {
@@ -793,7 +793,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · timeout p95"
+              "options": "session · timeout p95"
             },
             "properties": [
               {
@@ -805,7 +805,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · error p95"
+              "options": "session · error p95"
             },
             "properties": [
               {
@@ -817,7 +817,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · cancelled_or_aborted p95"
+              "options": "session · cancelled_or_aborted p95"
             },
             "properties": [
               {
@@ -829,7 +829,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · acquired p95"
+              "options": "sync · acquired p95"
             },
             "properties": [
               {
@@ -841,7 +841,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · timeout p95"
+              "options": "sync · timeout p95"
             },
             "properties": [
               {
@@ -853,7 +853,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · error p95"
+              "options": "sync · error p95"
             },
             "properties": [
               {
@@ -865,7 +865,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · cancelled_or_aborted p95"
+              "options": "sync · cancelled_or_aborted p95"
             },
             "properties": [
               {
@@ -888,9 +888,9 @@
     },
     {
       "id": 7,
-      "title": "Review connection acquisition rate",
+      "title": "Session and sync connection acquisition rate",
       "type": "timeseries",
-      "description": "Connection acquisition rate for review create/merge transactions, grouped by outcome.",
+      "description": "Connection acquisition rate for session and sync transactions, grouped by outcome.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -904,7 +904,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum by(operation,outcome)(rate(clumsies_db_pool_acquires_total{job=\"server\",operation=~\"review_create|review_merge\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(operation,outcome)(rate(clumsies_db_pool_acquires_total{job=\"server\",operation=~\"session|sync\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{operation}} · {{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -921,7 +921,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · acquired"
+              "options": "session · acquired"
             },
             "properties": [
               {
@@ -933,7 +933,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · timeout"
+              "options": "session · timeout"
             },
             "properties": [
               {
@@ -945,7 +945,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · error"
+              "options": "session · error"
             },
             "properties": [
               {
@@ -957,7 +957,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create · cancelled_or_aborted"
+              "options": "session · cancelled_or_aborted"
             },
             "properties": [
               {
@@ -969,7 +969,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · acquired"
+              "options": "sync · acquired"
             },
             "properties": [
               {
@@ -981,7 +981,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · timeout"
+              "options": "sync · timeout"
             },
             "properties": [
               {
@@ -993,7 +993,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · error"
+              "options": "sync · error"
             },
             "properties": [
               {
@@ -1005,7 +1005,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge · cancelled_or_aborted"
+              "options": "sync · cancelled_or_aborted"
             },
             "properties": [
               {
@@ -1028,9 +1028,9 @@
     },
     {
       "id": 8,
-      "title": "Review connection acquisitions in progress",
+      "title": "Session and sync connection acquisitions in progress",
       "type": "timeseries",
-      "description": "Connection acquisitions in progress for review create/merge transactions.",
+      "description": "Connection acquisitions in progress for session and sync transactions.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1044,7 +1044,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(clumsies_db_pool_acquires_in_flight{job=\"server\",operation=~\"review_create|review_merge\"}) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(clumsies_db_pool_acquires_in_flight{job=\"server\",operation=~\"session|sync\"}) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{operation}}",
           "datasource": {
             "type": "prometheus",
@@ -1061,7 +1061,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_create"
+              "options": "session"
             },
             "properties": [
               {
@@ -1073,7 +1073,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "review_merge"
+              "options": "sync"
             },
             "properties": [
               {
@@ -2087,7 +2087,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "https://app.clumsies.ai/api/v1/admin/health"
+              "options": "https://app.clumsies.ai/health"
             },
             "properties": [
               {

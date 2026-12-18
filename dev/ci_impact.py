@@ -10,74 +10,55 @@ import subprocess
 import sys
 
 
-CHECKS = ("docs", "scripts", "server", "daemon", "macos", "runtime", "package", "server_image")
+CHECKS = ("docs", "scripts", "server", "desktop", "server_image")
 DELIVERIES = ("server_delivery", "site_delivery", "observability_delivery")
 COMPONENTS = CHECKS + DELIVERIES
-NATIVE = {"macos", "runtime", "package"}
-SERVER = {"server", "daemon", "server_image", "server_delivery"}
-RUST = SERVER | NATIVE
+SERVER = {"server", "desktop", "server_image", "server_delivery"}
 
 
 def classify(paths):
-    """Unknown paths run everything; Markdown embedded in a product is still code."""
+    """A change to the shared model or wire format must exercise both ends."""
     selected = set()
     for path in paths:
-        if path in {"README.md", "README.zh-CN.md", "apps/macos/README.md", "crates/server/README.md", "dev/check-doc-assets.py"} or path.startswith("assets/screenshots/"):
+        if path in {"README.md", "README.zh-CN.md", "crates/server/README.md", "dev/check-doc-assets.py", "dev/check-site.mjs"} or path.startswith(("assets/", "human/")):
             selected.add("docs")
-        elif path.startswith(("docs/", "site/")) or path in {"package.json", "bun.lock", "dev/check-docs-search.mjs"}:
+        elif path.startswith(("docs/", "site/")) or path == "dev/check-docs-search.mjs":
             selected.update({"docs", "site_delivery"})
-        elif path.startswith((".github/ISSUE_TEMPLATE/", "archive/")) or path in {
+        elif path in {"package.json", "bun.lock", "apps/desktop/package.json"}:
+            selected.update({"desktop", "docs", "site_delivery"})
+        elif path.startswith(".github/ISSUE_TEMPLATE/") or path in {
             "LICENSE", ".github/CODEOWNERS", ".github/copilot-instructions.md",
             ".github/pull_request_template.md", ".github/workflows/pr-template.yml",
             ".github/workflows/pr-template-event.yml", "dev/validate-pr-template.py",
         }:
-            pass  # The always-run checks and PR template workflows cover repository metadata.
-        elif path in {".github/workflows/ci.yml", "dev/ci_impact.py", "dev/test_ci_impact.py"} or path.startswith(".github/actions/"):
-            selected.update(COMPONENTS)
-        elif path == ".github/workflows/server-delivery.yml":
-            selected.update(SERVER | {"scripts"})
+            continue
         elif path == ".github/workflows/observability-delivery.yml":
             selected.update({"scripts", "observability_delivery"})
-        elif path == ".github/workflows/site-delivery.yml":
+        elif path.startswith("deploy/downloads/") or path in {"deploy/Caddyfile", "deploy/site.sh", ".github/workflows/site-delivery.yml"}:
             selected.update({"docs", "scripts", "site_delivery"})
-        elif path == ".github/workflows/release.yml":
-            selected.update(NATIVE | {"scripts"})
-        elif path in {"Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", "crates/server/Cargo.toml", "crates/clumsiesd/Cargo.toml"} or path.startswith(".cargo/"):
-            selected.update(RUST)
-        elif path in {"crates/server/Dockerfile", ".dockerignore"}:
-            selected.update(SERVER | {"scripts"})
-        elif path.startswith("crates/server/tests/") or path == "crates/server/clippy.toml":
-            selected.add("server")
-        elif path.startswith("crates/server/"):
+        elif path.startswith(("crates/memory/", "crates/server/", ".cargo/")) or path in {
+            "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".dockerignore",
+            ".github/workflows/server-delivery.yml",
+        }:
             selected.update(SERVER)
-            if path.startswith("crates/server/openapi/"):
-                selected.add("macos")
-        elif path.startswith("crates/clumsiesd/tests/"):
-            selected.update({"daemon", "runtime"})
-        elif path.startswith(("crates/clumsiesd/", "packages/clumsies/")):
-            selected.update(NATIVE | {"daemon", "scripts"})
-        elif path.startswith("apps/macos/Tests/"):
-            selected.add("macos")
-        elif path == "apps/macos/Scripts/test.sh":
-            selected.update({"macos", "scripts"})
-        elif path.startswith("apps/macos/Scripts/"):
-            selected.update(NATIVE | {"scripts"})
-        elif path.startswith("apps/macos/"):
-            selected.update({"macos", "package", "scripts"})
+            if path in {"crates/server/Dockerfile", ".dockerignore", ".github/workflows/server-delivery.yml"}:
+                selected.add("scripts")
+        elif path.startswith(("apps/desktop/", "crates/bridge/", "crates/cli/", "crates/clumsiesd/", "packages/clumsies/", ".github/actions/")) or path == ".github/workflows/release.yml":
+            selected.add("desktop")
+            if path.startswith("crates/clumsiesd/"):
+                selected.add("server")
         elif path in {"compose.production.yml", ".env.example"}:
             selected.update(SERVER | {"docs", "scripts", "site_delivery"})
-        elif path in {"deploy/Caddyfile", "deploy/site.sh"}:
-            selected.update({"docs", "scripts", "site_delivery"})
         elif path.startswith("deploy/observability/"):
             selected.add("scripts")
             if not (path.endswith(".md") or Path(path).name.startswith("test") or path.endswith(".test.yml")):
                 selected.add("observability_delivery")
         elif path.startswith("deploy/server/"):
             selected.add("scripts")
-        elif path in {"docker-compose.yml", "justfile"} or path.startswith(("dev/dev-", "dev/oidc/")):
-            selected.update({"scripts", "server", "daemon", "runtime", "macos", "package"})
-        elif path.startswith("dev/"):
-            selected.update({"scripts", "server", "daemon", "macos", "runtime"})
+        elif path in {"dev/ci_impact.py", "dev/test_ci_impact.py"}:
+            selected.update(COMPONENTS)
+        elif path in {"docker-compose.yml", "justfile"} or path.startswith("dev/"):
+            selected.update({"scripts", "server", "desktop"})
         else:
             selected.update(COMPONENTS)
     return {name: name in selected for name in COMPONENTS}

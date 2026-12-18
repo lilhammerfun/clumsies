@@ -1,6 +1,6 @@
 # Clumsies Observability Installation and Operations
 
-This guide serves operators installing and maintaining the optional monitoring stack for one Clumsies installation. It covers bootstrap, access, notification setup, configuration delivery and recovery. For measurement contracts and incident procedures, use the [design](../../docs/performance/observability-plan.md) and [operations runbook](../../docs/performance/observability-runbook.md).
+This guide serves operators installing and maintaining the optional monitoring stack for one Clumsies installation. It covers bootstrap, access, notification setup, configuration delivery and recovery. For measurement contracts and incident procedures, use the [operations runbook](../../docs/performance/observability-runbook.md).
 
 ## Services and network
 
@@ -121,8 +121,8 @@ API request scope excludes health and metrics routes, retains unmatched requests
 | Entrance | Caddy `handler="subroute"` selects one site-handling layer; includes synthetic probes and excludes automatic HTTP-to-HTTPS redirects |
 | Response counter | `clumsies_http_requests_total{route,method,status}`; actual codes 100–599, otherwise `other`; daily API request queries require method and exclude health/metrics |
 | Handler duration | `clumsies_http_request_duration_seconds{route,method,status_class}`; success 2xx/3xx, errors 4xx/5xx/other; ends at returned Response, with body transfer afterward |
-| API request lifecycle | started, response/cancelled_or_aborted termination, in-flight; excludes `/metrics` and `/api/v1/admin/health`; cancellation balances in-flight without a response/duration sample |
-| Review acquisition | `review_create` and `review_merge` outcomes, duration and concurrency; includes wait, validation and opening, with BEGIN/transaction execution separate |
+| API request lifecycle | started, response/cancelled_or_aborted termination, in-flight; excludes `/metrics` and `/health`; cancellation balances in-flight without a response/duration sample |
+| Session and sync acquisition | `session` and `sync` outcomes, duration and concurrency; includes wait, validation and opening, with BEGIN/transaction execution separate |
 | Pool | `clumsies_db_pool_size` is open connections; max_connections is configured limit; idle/used are approximate concurrent snapshots |
 
 Request percentiles are rolling five-minute histogram estimates with matching sample counts. Server finite bounds are 5, 10, 25, 50, 100, 250, 500 ms and 1, 2.5, 5, 10, 30 seconds. Low-sample p99 needs its count; idle windows have no latency sample. Apply rate/increase to counters before aggregation; increase can be fractional. The one-second slow-log filter identifies investigation candidates. Entrance, handler and browser/client timings retain separate boundaries.
@@ -135,15 +135,15 @@ The host timer samples every five minutes. Database metrics are gauges:
 
 | Metric | Meaning |
 | --- | --- |
-| `clumsies_{commits,drafts,reviews}_created_last_hour` | Retained rows with `now()-60min ≤ created_at ≤ now()`, including bootstrap/system Commits; deletion reduces counts |
-| `clumsies_drafts`, `clumsies_reviews` | Current counts by lifecycle state, including zero for empty states |
-| `clumsies_drafts_with_reconciliation_conflicts` | Open/submitted Drafts with a valid non-invalidated conflicting candidate matching version, base and current main ref; unevaluated work is outside this count |
-| `clumsies_inbox_unread_records` | Stored unread receipts, including archived/inaccessible notifications |
-| `clumsies_oldest_open_draft_age_seconds` | Age since creation; zero when no open Draft exists |
+| `clumsies_accounts`, `clumsies_active_sessions` | Libraries and unexpired sessions |
+| `clumsies_devices_last_hour` | Devices that exchanged data within the last hour |
+| `clumsies_memory_records` | Current record counts by type, excluding tombstones |
+| `clumsies_pending_devices`, `clumsies_pending_privacy_devices` | Devices behind the latest revision and those yet to acknowledge a deletion |
+| `clumsies_oldest_pending_device_age_seconds` | Time since the least recently connected pending device was seen, or zero if all are current |
 | `clumsies_db_active_backends`, `clumsies_db_longest_query_seconds` | Active sessions/queries in this database, excluding the collector and idle transactions |
 | `clumsies_database_collection_success`, `clumsies_database_collection_timestamp_seconds` | Latest SQL attempt result/time; failure emits success=0 and removes database samples |
 
-Open Draft net change is a six-hour fitted inventory slope multiplied by 3600, displayed as Drafts/hour. Retained-row gauges describe activity and state; event throughput and enqueue-to-ACK latency need event measurements. Five-minute query snapshots describe sampled state, including their coverage gaps for short waits.
+Knowledge net change uses the six-hour slope of the number of knowledge records per hour. Counts can decrease after deletion. The collector never reads record bodies or labels metrics with user or device identifiers. The age of an offline device gives no indication of how long a sync request takes.
 
 Usable current snapshots require SQL success and both host/database ages in 0–900 seconds. Future operational event times are invalid with raw values preserved. Snapshot display distinguishes valid, failed, stale/missing and invalid time. Certificates use future expiry as a deadline.
 
@@ -214,22 +214,12 @@ Application or verification failure restores managed configuration and installed
 
 For rollback after a successful delivery, revert the configuration commit through a PR and let the resulting main push apply it. For urgent recovery, restore snapshot files into existing directories, restore `installed/` host files to original locations, reload affected services and reconcile Git afterward. Host loss or SIGKILL may interrupt automatic recovery; the retained snapshot supports manual repair.
 
-## Local diagnostics and load measurements
+## Desktop diagnostics
 
-Daemon Health exposes optional process-scoped performance counts, in-flight work and outcome histograms with process/collection identity. macOS diagnostics exports local `performance.json` when available, with fixed categories and no query text, resource IDs or credentials. Two same-process snapshots define an interval; restart resets counters.
-
-Activate measures daemon time through call return, including history acknowledgment waiting. Query and normal acknowledgment wait share a 60-second deadline established after parameter validation; accepted history persistence can continue after the call returns. Inspect the Run terminal state and history_lock_wait/history_persistence separately. Run.total_us ends at query completion; initial Run creation, timeout terminalization and failure recording retain their own waits.
-
-Project Commit checks, Ref installation, original pending/failed enqueue times, index backlog start and atomic publication have separate fields. The complete durable, deduplicated five-minute write-freshness SLI remains to implement.
-
-```bash
-python3 dev/load-http.py --self-check
-```
-
-The [load tool instructions](../../dev/load-http.README.md) cover release builds, authenticated read/read-write profiles, all-planned-operation accounting and owned loopback cleanup. The tool accepts only its own local target. The [load report](../../docs/performance/observability-load-report.md) preserves measured conditions and raw evidence.
+Run `clumsies status` in the account's desktop session. It reports pending records, deletion acknowledgments, index readiness and the most recent sync attempt. Check `clumsiesd.log` inside the application data directory for local failures. Remove the account, server and device identifiers before attaching diagnostics to an issue. The cloud dashboards have no access to local prompt content or local retrieval times.
 
 ## Appendix: Compatibility and upgrade records
 
-Daily views use current route/method/status_class and API request lifecycle metrics. Historical route-only histograms contain mixed outcomes; global in-flight includes operational requests. Historical observations retain their original interpretation. Allow one complete five-minute window after a Server upgrade before reading classified latency. Older daemons without performance or durable backlog starts report unavailable/unknown age through compatible decoding.
+Daily views use current route/method/status_class and API request lifecycle metrics. Historical route-only histograms contain mixed outcomes; global in-flight includes operational requests. Historical observations retain their original interpretation. Allow one complete five-minute window after a Server upgrade before reading classified latency.
 
 For an older installation, update the installed `/usr/local/sbin/clumsies-server-release` from the tested helper to obtain JSON readiness checks and atomic successful restore receipts. Retain the prior executable for recovery. This helper has its own installation path, outside observability configuration delivery; the bootstrap installer also configures deployment identities and is reserved for installation. Existing success records, notification credentials, `.env` and data volumes remain preserved through upgrades.

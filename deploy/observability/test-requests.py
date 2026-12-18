@@ -60,7 +60,7 @@ for host, slow in [('app.clumsies.ai', False), ('docs.clumsies.ai', True)]:
             series.append({'series': f'caddy_http_request_duration_seconds_bucket{{job="caddy",handler="{handler}",host="{host}",le="{bound}"}}', 'values': f'0+{n}x10'})
         series.append({'series': f'caddy_http_request_duration_seconds_count{{job="caddy",handler="{handler}",host="{host}"}}', 'values': '0+10x10'})
 legacy = list(series)
-for route, n in [('/api/v1/me', 10), ('/metrics', 1000), ('/api/v1/admin/health', 1000), ('/idle', 0)]:
+for route, n in [('/v1/sync', 10), ('/metrics', 1000), ('/health', 1000), ('/idle', 0)]:
     for bound in ['0.1', '1.0', '+Inf']:
         legacy.append({'series': f'clumsies_http_request_duration_seconds_bucket{{job="server",route="{route}",le="{bound}"}}', 'values': f'0+{n}x10'})
     legacy.append({'series': f'clumsies_http_request_duration_seconds_count{{job="server",route="{route}"}}', 'values': f'0+{n}x10'})
@@ -102,25 +102,25 @@ new_series = list(series)
 for method, status, status_class, n in [('GET', '200', '2xx', 10), ('GET', '599', '5xx', 2), ('POST', '200', '2xx', 20)]:
     for bound in ['0.1', '1.0', '+Inf']:
         value = n if status_class == '2xx' or bound == '+Inf' else 0
-        new_series.append({'series': f'clumsies_http_request_duration_seconds_bucket{{job="server",route="/api/v1/me",method="{method}",status_class="{status_class}",le="{bound}"}}', 'values': f'0+{value}x10'})
-    new_series.append({'series': f'clumsies_http_request_duration_seconds_count{{job="server",route="/api/v1/me",method="{method}",status_class="{status_class}"}}', 'values': f'0+{n}x10'})
-    new_series.append({'series': f'clumsies_http_requests_total{{job="server",route="/api/v1/me",method="{method}",status="{status}"}}', 'values': f'0+{n}x10'})
+        new_series.append({'series': f'clumsies_http_request_duration_seconds_bucket{{job="server",route="/v1/sync",method="{method}",status_class="{status_class}",le="{bound}"}}', 'values': f'0+{value}x10'})
+    new_series.append({'series': f'clumsies_http_request_duration_seconds_count{{job="server",route="/v1/sync",method="{method}",status_class="{status_class}"}}', 'values': f'0+{n}x10'})
+    new_series.append({'series': f'clumsies_http_requests_total{{job="server",route="/v1/sync",method="{method}",status="{status}"}}', 'values': f'0+{n}x10'})
 new_series += [
-    {'series': 'clumsies_http_business_requests_in_flight{job="server",route="/api/v1/me",method="GET"}', 'values': '2x10'},
+    {'series': 'clumsies_http_business_requests_in_flight{job="server",route="/v1/sync",method="GET"}', 'values': '2x10'},
     {'series': 'clumsies_http_requests_in_flight{job="server"}', 'values': '100x10'},
-    {'series': 'clumsies_http_business_requests_started_total{job="server",route="/api/v1/me",method="GET"}', 'values': '0+14x10'},
-    {'series': 'clumsies_http_business_requests_terminated_total{job="server",route="/api/v1/me",method="GET",outcome="response"}', 'values': '0+12x10'},
-    {'series': 'clumsies_http_business_requests_terminated_total{job="server",route="/api/v1/me",method="GET",outcome="cancelled_or_aborted"}', 'values': '0+2x10'},
+    {'series': 'clumsies_http_business_requests_started_total{job="server",route="/v1/sync",method="GET"}', 'values': '0+14x10'},
+    {'series': 'clumsies_http_business_requests_terminated_total{job="server",route="/v1/sync",method="GET",outcome="response"}', 'values': '0+12x10'},
+    {'series': 'clumsies_http_business_requests_terminated_total{job="server",route="/v1/sync",method="GET",outcome="cancelled_or_aborted"}', 'values': '0+2x10'},
 ]
-for operation, n in [('review_create', 10), ('other_query', 1000)]:
+for operation, n in [('session', 10), ('other_query', 1000)]:
     for bound in ['0.1', '1.0', '+Inf']:
-        count = n if operation == 'review_create' or bound != '0.1' else 0
+        count = n if operation == 'session' or bound != '0.1' else 0
         new_series.append({'series': f'clumsies_db_pool_acquire_duration_seconds_bucket{{job="server",operation="{operation}",outcome="acquired",le="{bound}"}}', 'values': f'0+{count}x10'})
     new_series.append({'series': f'clumsies_db_pool_acquire_duration_seconds_count{{job="server",operation="{operation}",outcome="acquired"}}', 'values': f'0+{n}x10'})
     new_series.append({'series': f'clumsies_db_pool_acquires_total{{job="server",operation="{operation}",outcome="acquired"}}', 'values': f'0+{n}x10'})
-    new_series.append({'series': f'clumsies_db_pool_acquires_in_flight{{job="server",operation="{operation}"}}', 'values': ('2' if operation == 'review_create' else '100') + 'x10'})
+    new_series.append({'series': f'clumsies_db_pool_acquires_in_flight{{job="server",operation="{operation}"}}', 'values': ('2' if operation == 'session' else '100') + 'x10'})
 # Health and metrics traffic has the current schema but remains outside business scope.
-for route in ('/metrics', '/api/v1/admin/health'):
+for route in ('/metrics', '/health'):
     for bound in ('0.1', '1.0', '+Inf'):
         new_series.append({'series': f'clumsies_http_request_duration_seconds_bucket{{job="server",route="{route}",method="GET",status_class="2xx",le="{bound}"}}', 'values': '0+1000x10'})
     new_series.append({'series': f'clumsies_http_request_duration_seconds_count{{job="server",route="{route}",method="GET",status_class="2xx"}}', 'values': '0+1000x10'})
@@ -149,7 +149,7 @@ fast_failures = []
 for item in new_series:
     changed = dict(item)
     labels = item['series']
-    if 'route="/api/v1/me"' in labels and 'method="GET"' in labels:
+    if 'route="/v1/sync"' in labels and 'method="GET"' in labels:
         if 'status_class="2xx"' in labels and 'le="0.1"' in labels:
             changed['values'] = '0x10'
         elif 'status_class="5xx"' in labels or 'status="599"' in labels:
@@ -218,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
   request_id=self.headers.get("X-Request-ID")
   elapsed=1200 if self.path.startswith("/slow") else 2
   if elapsed==1200: time.sleep(1.2)
-  print(json.dumps({"fields":{"message":"http request completed","duration_ms":elapsed,"status":200},"span":{"route":"/slow" if elapsed==1200 else "/api/v1/me","request_id":request_id,"client_request_id":self.headers.get("X-Clumsies-Request-ID","missing")}}),flush=True)
+  print(json.dumps({"fields":{"message":"http request completed","duration_ms":elapsed,"status":200},"span":{"route":"/slow" if elapsed==1200 else "/v1/sync","request_id":request_id,"client_request_id":self.headers.get("X-Clumsies-Request-ID","missing")}}),flush=True)
   self.send_response(200);self.send_header("X-Request-ID",request_id or "missing");self.end_headers();self.wfile.write(b"ok")
  def log_message(self,*args): pass
 ThreadingHTTPServer(("0.0.0.0",8080),Handler).serve_forever()
@@ -237,7 +237,7 @@ ThreadingHTTPServer(("0.0.0.0",8080),Handler).serve_forever()
         wait_for(lambda: get(address(collector, 12345) + '/-/ready'), 'Alloy readiness')
         ids = {}
         client_ids = {}
-        for host, path in [('app.clumsies.ai', '/api/v1/me'), ('app.clumsies.ai', '/slow'), ('docs.clumsies.ai', '/large.bin'), ('clumsies.ai', '/friendly-page'), ('www.clumsies.ai', '/')]:
+        for host, path in [('app.clumsies.ai', '/v1/sync'), ('app.clumsies.ai', '/slow'), ('docs.clumsies.ai', '/large.bin'), ('clumsies.ai', '/friendly-page'), ('www.clumsies.ai', '/')]:
             headers = {'Host': host, 'Authorization': 'Bearer do-not-log', 'Cookie': 'secret=do-not-log'}
             if path == '/slow':
                 client_ids[path + host] = 'client_' + uuid.uuid4().hex
@@ -269,7 +269,7 @@ ThreadingHTTPServer(("0.0.0.0",8080),Handler).serve_forever()
         assert all('?' not in x['path'] and 'headers' not in x['request'] for x in logs)
         assert next(x for x in logs if x['site'] == 'clumsies.ai')['path'] == '/friendly-page'
         assert next(x for x in logs if x['path'] == '/large.bin')['duration'] > 1000
-        assert next(x for x in logs if x['path'] == '/api/v1/me')['duration'] < 1000
+        assert next(x for x in logs if x['path'] == '/v1/sync')['duration'] < 1000
         metrics = get(metrics_url).decode()
         assert 'host="docs.clumsies.ai"' in metrics and 'host="app.clumsies.ai"' in metrics
         for host, expected in [('app.clumsies.ai', 2), ('docs.clumsies.ai', 1), ('clumsies.ai', 1), ('www.clumsies.ai', 1)]:

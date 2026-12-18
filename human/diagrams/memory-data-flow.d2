@@ -1,0 +1,141 @@
+# Clumsies 个人版设计 · D2 v0.11.0
+# d2 validate --warn unmatched-glob --warn overwritten-style memory-data-flow.d2
+# d2 --layout=tala memory-data-flow.d2 memory-data-flow.svg
+# d2 --layout=tala memory-data-flow.d2 memory-data-flow.png
+# 参考版式 https://d2lang.com/blog/tala-is-open-source/#lion-reader-frontend-data-flow
+vars.d2-config: {
+  layout-engine: tala
+  pad: 34
+  title: "Clumsies 智能体记忆数据流"
+  description: "本机根据用户对上次行动的反馈，在用户设定的时限内决定是否扩大检索。获准后，SystemOne 在后台复核反馈，影响以后的召回。会话中提取的事实关联到原文，写入个人记忆图谱。"
+}
+direction: down
+title: "Clumsies 智能体记忆数据流" {shape: text; near: top-center; style.font-size: 30; style.bold: true}
+classes: {
+  chat: {style: {stroke: "#1976d2"; stroke-width: 2}}
+  async: {style: {stroke: "#388e3c"; stroke-width: 2; stroke-dash: 4}}
+  signal: {style: {stroke: "#f57c00"; stroke-width: 2}}
+  write: {style: {stroke: "#00796b"; stroke-width: 2}}
+  trace: {style: {stroke: "#69788D"; stroke-width: 2; stroke-dash: 3}}
+  read: {style: {stroke: "#7b1fa2"; stroke-width: 2}}
+}
+host.*.style.font-size: 20
+observe.*.style.font-size: 20
+recall.*.style.font-size: 20
+host: "智能体会话" {
+  style.fill: "#e3f2fd"
+  left: 0
+  top: 0
+  direction: right
+  log: "原始会话记录" {left: 10; top: 0; width: 182; height: 82}
+  agent: "智能体" {left: 879; top: 0; width: 180; height: 82}
+  user: "用户" {left: 1396; top: 0; width: 158; height: 82}
+  user -> agent: "请求与反馈" {class: chat}
+  agent -> user: "答复与执行结果" {class: chat}
+  agent -> log: "消息、行动与工具结果" {class: chat}
+}
+observe: "会话分析" {
+  style.fill: "#f3e5f5"
+  left: 0
+  top: 319
+  direction: right
+  extract: "事实抽取" {left: 10; top: 0; width: 182; height: 78}
+  review: "SystemOne\n后台复核" {left: 303; top: 0; width: 168; height: 78}
+  one: "本机反馈判断" {left: 587; top: 0; width: 236; height: 78}
+  one -> review: "已授权" {class: async}
+}
+memory: "个人记忆库" {
+  style.fill: "#fff3e0"
+  left: 0
+  top: 660
+  direction: right
+  evolve: "记忆形成与巩固" {
+    style.fill: "#a5d6a7"
+    left: 0
+    top: 62
+    ops: |md
+      **经历**
+      - 生成摘要并关联原文
+      - 按影响程度调整强度
+
+      **认识**
+      - 从独立经历归纳规律
+      - 根据反例修正适用范围
+    |
+  }
+  graph: "个人记忆图谱" {
+    shape: cylinder
+    style.fill: "#ffcc80"
+    left: 494
+    top: 70
+    schema: |md
+      **记忆内容**
+      - 对象、属性与关系
+      - 偏好、要求与原理
+
+      **记忆依据**
+      - 陈述指向原始会话
+      - 反馈指向具体行动
+    |
+  }
+  evolve -> graph: "节点与关系" {class: write}
+}
+recall: "按需召回" {
+  style.fill: "#e8f5e9"
+  left: 1015
+  top: 319
+  policy: "制定检索策略" {left: 0; top: 0; width: 214; height: 72}
+  search: "图谱检索" {left: 0; top: 424; width: 214; height: 72}
+  rank: "筛选与排序" {left: 325; top: 424; width: 214; height: 72}
+  verify: "核对出处与效力" {left: 325; top: 0; width: 214; height: 72}
+  track: "召回记录" {left: 180; top: 183; width: 180; height: 136; shape: cylinder}
+  track -> policy: "此前已查范围" {class: trace}
+  verify -> track: "结果与耗时" {class: trace}
+  policy -> search: "本轮额度与范围" {class: read}
+  search -> rank: "候选记忆" {class: read}
+  rank -> verify: "排序结果" {class: read}
+}
+host.log -> observe.extract: "会话片段" {class: async}
+host.log -> observe.one: "用户回应与相关行动" {class: signal}
+observe.extract -> memory.evolve: "事实与原文引用" {class: async}
+observe.review -> memory.evolve: "评价、情绪与意外" {class: async}
+observe.one -> memory.graph: "行动与用户反馈" {class: write}
+observe.one -> recall.policy: "负反馈且证据不足\n扩大检索范围" {class: signal}
+host.agent -> recall.policy: "检索目标与用户设定的时限" {class: read}
+memory.graph -> recall.search: "记忆与证据" {class: read}
+recall.verify -> host.agent: "有效记忆与出处" {class: read}
+
+(** -> **)[*].style.font-size: 18
+(** -> **)[*].style.italic: false
+(** -> **)[*].style.font-color: "#32435e"
+
+legend: "图例" {
+  style.fill: "#fafafa"
+  style.stroke: "#dce1e8"
+  left: 1015
+  top: 978
+  a: "" {shape: circle; width: 1; height: 1; left: 0; top: 12; style.opacity: 0}
+  b: "" {shape: circle; width: 1; height: 1; left: 78; top: 12; style.opacity: 0}
+  c: "" {shape: circle; width: 1; height: 1; left: 346; top: 12; style.opacity: 0}
+  d: "" {shape: circle; width: 1; height: 1; left: 424; top: 12; style.opacity: 0}
+  e: "" {shape: circle; width: 1; height: 1; left: 0; top: 68; style.opacity: 0}
+  f: "" {shape: circle; width: 1; height: 1; left: 78; top: 68; style.opacity: 0}
+  g: "" {shape: circle; width: 1; height: 1; left: 346; top: 68; style.opacity: 0}
+  h: "" {shape: circle; width: 1; height: 1; left: 424; top: 68; style.opacity: 0}
+  i: "" {shape: circle; width: 1; height: 1; left: 0; top: 132; style.opacity: 0}
+  j: "" {shape: circle; width: 1; height: 1; left: 78; top: 132; style.opacity: 0}
+  k: "" {shape: circle; width: 1; height: 1; left: 346; top: 132; style.opacity: 0}
+  l: "" {shape: circle; width: 1; height: 1; left: 424; top: 132; style.opacity: 0}
+  k -> l: {class: trace}
+  traceKey: "召回记录" {shape: text; left: 444; top: 120; style.font-size: 19}
+  a -> b: {class: chat}
+  c -> d: {class: signal}
+  e -> f: {class: read}
+  g -> h: {class: async}
+  i -> j: {class: write}
+  chatKey: "会话交互" {shape: text; left: 98; top: 0; style.font-size: 19}
+  signalKey: "反馈分析" {shape: text; left: 444; top: 0; style.font-size: 19}
+  readKey: "记忆召回" {shape: text; left: 98; top: 56; style.font-size: 19}
+  asyncKey: "异步处理" {shape: text; left: 444; top: 56; style.font-size: 19}
+  writeKey: "图谱写入" {shape: text; left: 98; top: 120; style.font-size: 19}
+}
