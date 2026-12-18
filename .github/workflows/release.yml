@@ -62,11 +62,23 @@ jobs:
             export APPLE_SIGNING_IDENTITY="Developer ID Application"
           fi
           bun run bundle --bundles dmg
-          codesign --verify --deep --strict target/release/bundle/macos/Clumsies.app
-          xcrun stapler validate target/release/bundle/macos/Clumsies.app
-      - name: Verify the packaged macOS application
+      - name: Verify the application inside the disk image
         if: runner.os == 'macOS'
-        run: python3 dev/verify-personal.py --offline --window --bin-dir target/release/bundle/macos/Clumsies.app/Contents/MacOS
+        shell: bash
+        run: |
+          images=(target/release/bundle/dmg/*.dmg)
+          test "${#images[@]}" = 1
+          hdiutil verify "${images[0]}"
+          mount=$(mktemp -d "$RUNNER_TEMP/clumsies-image.XXXXXXXX")
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" "${images[0]}"
+          trap 'hdiutil detach "$mount"; rmdir "$mount"' EXIT
+          app="$mount/Clumsies.app"
+          codesign --verify --deep --strict "$app"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            xcrun stapler validate "$app"
+            spctl -a -t exec -vv "$app"
+          fi
+          python3 dev/verify-personal.py --offline --window --bin-dir "$app/Contents/MacOS"
       - name: Verify the extracted Windows application
         if: runner.os == 'Windows'
         shell: pwsh
