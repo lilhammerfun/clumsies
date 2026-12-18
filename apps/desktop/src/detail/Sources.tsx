@@ -1,9 +1,12 @@
-import { ChevronDown, Quote } from 'lucide-react'
-import { useState } from 'react'
-import type { Actor, Availability, Feedback, Observed } from '../data/contracts'
+import { itemVariants } from '@/components/ui/item'
+import { Button } from '@/components/ui/button'
+import { IconQuote, IconMessage } from '@tabler/icons-react'
+import { Disclosure } from '@/components/ui/disclosure'
+import { NodeLink } from './NodePanel'
+import type { Actor, Availability, Entity, Feedback, Observed, Id, Link } from '../data/contracts'
 import { useSource } from '../data/library'
 import { Failure, Loading } from '../shared/controls'
-import { time } from '../shared/format'
+import { time, hostName } from '../shared/format'
 
 const sourceLabels: Record<Availability, string> = {
   full: '查看原话',
@@ -24,6 +27,7 @@ const actors: Record<Actor, string> = {
 function assessment(feedback: Feedback) {
   const subject = {
     answer: '上次的回答',
+    action: '上次的处理',
     approach: '上次的做法',
     result: '上次的结果',
     external: '提到的情况',
@@ -50,70 +54,134 @@ function assessment(feedback: Feedback) {
   return [intent, tone].filter(Boolean).join('，')
 }
 
-export function Sources({ events }: { events: Observed[] }) {
+interface SourceProps {
+  events: Observed[]
+  links: Link[]
+  project?: Entity
+  timeShown?: number
+  correctedAt?: number
+  openConversation?: (id: Id) => void
+}
+
+export function Sources({ events, links, ...context }: SourceProps) {
+  const multiple = events.length > 1
+  const relations = new Map(links.map((link) => [link.event, link.relation]))
+  const rows = events.map((event) => (
+    <EventRow
+      key={event.id}
+      event={event}
+      multiple={multiple}
+      relation={relations.get(event.id)}
+      {...context}
+    />
+  ))
+  if (!multiple) return rows
   return (
-    <section className="block">
-      <h3>当时的对话</h3>
-      {events.map((event) => (
-        <EventRow key={event.id} event={event} />
-      ))}
-    </section>
+    <Disclosure icon={IconQuote} label={context.openConversation ? '记忆来源' : '对话记录'}>
+      {rows}
+    </Disclosure>
   )
 }
 
-function EventRow({ event }: { event: Observed }) {
-  const [open, setOpen] = useState(false)
+function EventRow({
+  event,
+  openConversation,
+  relation,
+  multiple,
+  project,
+  timeShown,
+  correctedAt,
+}: Omit<SourceProps, 'events' | 'links'> & {
+  event: Observed
+  multiple: boolean
+  relation?: Link['relation']
+}) {
   const o = event.observation
   const label =
     event.availability === 'full' && (o.actor === 'tool' || o.actor === 'result')
       ? '查看工具记录'
       : sourceLabels[event.availability]
   const accessible = event.availability === 'full' || event.availability === 'partial'
+  const mentions = [
+    ...new Set(o.mentions?.map((e) => e.name).filter((name) => name !== o.observed_in?.name)),
+  ]
   const feedback = Array.from(new Set(o.feedback.map(assessment).filter(Boolean))).join('，')
-  return (
-    <article className="source">
-      <div className="between">
-        <span>
-          <strong>{actors[o.actor]}</strong>
-          <small> · {time(o.occurred_at ?? o.seen_at, true)}</small>
-        </span>
-        {accessible ? (
-          <button className="text link" onClick={() => setOpen(!open)} aria-expanded={open}>
-            {open ? <ChevronDown /> : <Quote />}
-            {open ? '收起' : label}
-          </button>
-        ) : (
-          <small>{label}</small>
-        )}
-      </div>
-      {feedback && (
-        <small>
-          {o.feedback.some((f) => f.judge === 'system_one') ? 'SystemOne' : 'Clumsies'} 推测你
-          {feedback}。
-        </small>
+  const occurredAt = o.occurred_at ?? o.seen_at
+  const at = time(occurredAt, true)
+  const date = multiple || timeShown == null || at !== time(timeShown, true) ? at : ''
+  const who = openConversation ? hostName(o.source.host) : actors[o.actor]
+  const context =
+    o.observed_in &&
+    (project?.name !== o.observed_in.name || project?.identity !== o.observed_in.identity)
+  const beforeCorrection = correctedAt != null && occurredAt <= correctedAt
+  const note =
+    relation === 'contradicts'
+      ? '与记忆不符'
+      : relation !== 'qualifies'
+        ? ''
+        : !beforeCorrection
+          ? '补充说明'
+          : o.actor === 'user' && accessible
+            ? '更正前的原话'
+            : '更正前的记录'
+  const hint = [who, date].filter(Boolean).join(' ')
+  const body = (
+    <div className="source">
+      {note && <small className="text-wood">{note}</small>}
+      {openConversation && o.actor !== 'user' && <small>{actors[o.actor]}</small>}
+      {accessible && <Original event={event} />}
+      {context && <small>对话所在项目 {o.observed_in?.name}</small>}
+      {mentions.length > 0 && <small>提及 {mentions.join('、')}</small>}
+      {feedback && <small>根据对话推测，你{feedback}。</small>}
+      {openConversation && (
+        <NodeLink
+          icon={IconMessage}
+          title="打开对话"
+          onClick={() => openConversation(o.experience)}
+        />
       )}
-      {accessible && open && <Original event={event} />}
-    </article>
+    </div>
+  )
+  if (!accessible) {
+    return (
+      <article className={itemVariants({ variant: 'record' })}>
+        <div className="between">
+          <span>{label}</span>
+          <small>{hint}</small>
+        </div>
+        {body}
+      </article>
+    )
+  }
+  return (
+    <Disclosure label={label} hint={hint} icon={multiple ? undefined : IconQuote}>
+      {body}
+    </Disclosure>
   )
 }
 
 function Original({ event }: { event: Observed }) {
   const query = useSource(event)
   if (query.isPending) return <Loading />
-  if (query.isError) return <Failure error={query.error} retry={() => void query.refetch()} />
+  if (query.isError && !query.isFetchNextPageError)
+    return <Failure error={query.error} retry={() => void query.refetch()} />
   const first = query.data.pages[0]
   if (first.text === null) return <small>{sourceLabels[first.availability]}</small>
   return (
     <>
       <blockquote dir="auto">{query.data.pages.map((page) => page.text).join('')}</blockquote>
-      {query.hasNextPage && (
-        <button
-          className="text link"
+      {query.hasNextPage && !query.isFetchNextPageError && (
+        <Button
+          variant="link"
+          size="link"
           disabled={query.isFetchingNextPage}
           onClick={() => void query.fetchNextPage()}
         >
           继续查看原文
-        </button>
+        </Button>
+      )}
+      {query.isFetchNextPageError && (
+        <Failure error={query.error} retry={() => void query.fetchNextPage()} />
       )}
       {first.availability === 'partial' && <small>只保留了部分内容。</small>}
     </>

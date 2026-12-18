@@ -109,11 +109,24 @@ pub struct LibraryStatus {
     pub sync: SyncStatus,
     pub index: IndexStatus,
 }
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SystemOneMode {
+    #[default]
+    Inline,
+    Background,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Status {
     pub version: String,
+    /// Preview builds can share a version while supporting different commands.
+    #[serde(default)]
+    pub memory_space: bool,
     pub server: String,
     pub system_one: Option<String>,
+    #[serde(default)]
+    pub system_one_mode: Option<SystemOneMode>,
     pub extractor: Option<String>,
     pub library: Option<LibraryStatus>,
 }

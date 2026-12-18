@@ -2,6 +2,7 @@
 //! startup, account restore, background sync or an incoming host request.
 mod config;
 pub mod events;
+pub(crate) mod project;
 pub mod prompt;
 
 use crate::{

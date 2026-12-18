@@ -11,6 +11,7 @@ use clumsies_memory::{
     stable_id,
 };
 use hawdb::Value;
+use store::offers::{JournalEntry, OfferProof};
 
 pub(super) fn load(conn: &mut Connection, id: Id) -> Result<Option<Record>> {
     conn.one("SELECT content FROM recalls WHERE id=$1", &[key(id)])?
@@ -31,7 +32,11 @@ impl Store {
             if !prefs.observe || !prefs.allows(&host) {
                 return Err(Error::Denied);
             }
-            let mut record = load(tx, id)?.ok_or(Error::Missing)?;
+            let row = tx
+                .one("SELECT content FROM recalls WHERE id=$1", &[key(id)])?
+                .ok_or(Error::Missing)?;
+            let mut entry: JournalEntry = serde_json::from_slice(row.bytes("content")?)?;
+            let record = &mut entry.record;
             if record.session != stable_id("session", &[&host, &session]) {
                 return Err(Error::Denied);
             }
@@ -41,13 +46,13 @@ impl Store {
             record.report_use(&used)?;
             tx.exec(
                 "UPDATE recalls SET content=$1 WHERE id=$2",
-                &[Value::Binary(serde_json::to_vec(&record)?), key(id)],
+                &[Value::Binary(serde_json::to_vec(&entry)?), key(id)],
             )?;
             tx.exec(
                 "UPDATE library SET generation=generation+1 WHERE singleton=1",
                 &[],
             )?;
-            Ok(record)
+            Ok(entry.record)
         })
         .await
     }
@@ -94,7 +99,16 @@ fn save(
                 &[key(r.id), key(r.revision)],
             )?
             .is_some();
-        if valid {
+        let path_valid = if let Some(via) = hit.via {
+            tx.one(
+                "SELECT id FROM records WHERE id=$1 AND version=$2 AND deleted=false",
+                &[key(via.id), key(via.revision)],
+            )?
+            .is_some()
+        } else {
+            true
+        };
+        if valid && path_valid {
             checked.push(hit);
         } else {
             outcome
@@ -150,7 +164,10 @@ fn save(
             Value::Bool(record.response == Response::Expand),
             Value::Int(record.at),
             Value::Binary(hash),
-            Value::Binary(serde_json::to_vec(&record)?),
+            Value::Binary(serde_json::to_vec(&JournalEntry {
+                record: record.clone(),
+                proofs: outcome.hits.iter().map(OfferProof::new).collect(),
+            })?),
         ],
     )?;
     store::offers::project(tx, record)?;

@@ -1,9 +1,13 @@
 [package]
 name = "clumsiesd"
-version = "0.21.1"
+version = "0.21.2"
 edition = "2024"
 
 [dependencies]
+aho-corasick = "1.1.4"
+regex = "1.13.2"
+schemars = "1.2.1"
+chronicle-core = { git = "https://github.com/greentic-biz/greentic-chronicle-ext", rev = "8011ed6a8f59299622c74dc4066e303235ecf472" }
 axum = "0.8.9"
 clumsies-memory.workspace = true
 clumsies-bridge.workspace = true
@@ -23,6 +27,7 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread", "net", "process", "signal", "sync", "time"] }
 uuid = { version = "1.23.4", features = ["v4", "serde"] }
 chrono = "0.4.45"
+rapidfuzz = "0.5.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7.0"

@@ -19,6 +19,7 @@ pub(crate) fn observed(
         end -= 1;
     }
     ObservationInput {
+        project: None,
         source,
         actor,
         text: body[..end].to_owned(),
@@ -76,7 +77,7 @@ pub fn from_hook(host: Host, body: &Value) -> Vec<ObservationInput> {
             .into_iter()
             .collect::<Vec<_>>()
     };
-    match event {
+    let mut events = match event {
         "UserPromptSubmit" => message("prompt", Actor::User, body["prompt"].as_str()),
         "Stop" => message(
             "reply",
@@ -108,7 +109,14 @@ pub fn from_hook(host: Host, body: &Value) -> Vec<ObservationInput> {
             events
         }
         _ => vec![],
+    };
+    if !events.is_empty() {
+        let project = super::project::live(body);
+        for event in &mut events {
+            event.project.clone_from(&project);
+        }
     }
+    events
 }
 
 #[cfg(test)]

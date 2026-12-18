@@ -29,7 +29,13 @@ pub async fn memory(request: Envelope) -> Reply {
         | Command::Configure(_)
         | Command::Sync
         | Command::Rebuild
+        | Command::GraphOverview
+        | Command::GraphSearch(_)
+        | Command::GraphNeighbors { .. }
         | Command::Query(_)
+        | Command::Entities { .. }
+        | Command::EntityMemories { .. }
+        | Command::ResolveIdentity(_)
         | Command::Detail { .. }
         | Command::Source(_)
         | Command::Provided { .. }

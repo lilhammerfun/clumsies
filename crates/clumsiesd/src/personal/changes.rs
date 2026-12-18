@@ -20,7 +20,7 @@ impl Store {
             let fact = match current.fact {
                 Fact::Knowledge(mut k) => {
                     if let Change::Correct { meaning } = &mut op {
-                        learning::constrain(meaning, &k.current().meaning);
+                        learning::constrain(tx, meaning, &k.current().meaning)?;
                     }
                     k.change(k.current().id, op, at)?;
                     Fact::Knowledge(k)
@@ -130,7 +130,10 @@ pub(super) fn remove_dependents(conn: &mut Connection, id: Id, at: Timestamp) ->
     let refs = store::incoming(conn, id, &["in_experience", "previous_experience"])?;
     for child in refs {
         let doc = store::get(conn, child)?;
-        if let Some(updated) = doc.forget_experience(id, at) {
+        if let Some(mut updated) = doc.forget_experience(id, at) {
+            if let Fact::Knowledge(k) = &mut updated.fact {
+                store::attention::rebuild_retention(conn, k)?;
+            }
             store::put(conn, &updated)?;
         }
     }

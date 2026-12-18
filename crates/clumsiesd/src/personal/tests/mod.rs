@@ -3,10 +3,16 @@
 mod analysis;
 mod cloud;
 mod controls;
+mod evolution;
 mod hybrid;
+mod identity;
 mod ingestion;
+mod library;
+mod metadata;
 mod persistence;
+mod quality;
 mod retrieval;
+mod world;
 
 use super::{
     Error,
@@ -49,13 +55,20 @@ impl Library {
             .unwrap()
             .unwrap()
     }
+    async fn node(&self, name: &str) -> Id {
+        let matches = self.db.entities(name.to_owned(), 0).await.unwrap().items;
+        let exact: Vec<_> = matches.iter().filter(|s| s.name == name).collect();
+        assert_eq!(exact.len(), 1, "{name} {matches:?}");
+        exact[0].id
+    }
     async fn count(&self, query: &'static str) -> i64 {
         self.db.read(move |tx| tx.count(query, &[])).await.unwrap()
     }
 }
 
-fn input(session: &str, event: &str, actor: Actor, text: &str) -> ObservationInput {
+pub(super) fn input(session: &str, event: &str, actor: Actor, text: &str) -> ObservationInput {
     ObservationInput {
+        project: None,
         source: Source {
             host: "test".into(),
             session: session.into(),

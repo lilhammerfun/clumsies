@@ -96,5 +96,10 @@ fn receive(tx: &mut Connection, remote: &Document) -> Result<()> {
             }
         }
     }
+    if doc.version != remote.version
+        && let clumsies_memory::record::Fact::Knowledge(k) = &mut doc.fact
+    {
+        store::attention::rebuild_retention(tx, k)?;
+    }
     store::write_remote(tx, &doc, remote.version)
 }

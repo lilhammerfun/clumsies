@@ -61,7 +61,7 @@ pub(super) fn replace(conn: &mut Connection<'_>, node: &Node) -> Result<()> {
     Ok(())
 }
 
-fn ensure(conn: &mut Connection<'_>, id: Id) -> Result<()> {
+pub(super) fn ensure(conn: &mut Connection<'_>, id: Id) -> Result<()> {
     let params = BTreeMap::from([("id".to_owned(), key(id))]);
     let result = conn.query_with_params(
         "MATCH (m:Memory {id: $id}) RETURN m.id AS identifier",
@@ -73,7 +73,7 @@ fn ensure(conn: &mut Connection<'_>, id: Id) -> Result<()> {
     Ok(())
 }
 
-fn erase(conn: &mut Connection<'_>, id: Id) -> Result<()> {
+pub(super) fn erase(conn: &mut Connection<'_>, id: Id) -> Result<()> {
     conn.query_with_params(
         "MATCH (m:Memory {id: $id}) DETACH DELETE m",
         &BTreeMap::from([("id".to_owned(), key(id))]),

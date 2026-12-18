@@ -173,8 +173,22 @@ impl Document {
             }
             Fact::Observation(o) => {
                 o.source.validate()?;
+                if let Some(project) = &o.observed_in {
+                    project.validate_project()?;
+                }
+                if o.mentions.len() > 32 {
+                    return Err(RuleError::Invalid("observation entities"));
+                }
+                for entity in &o.mentions {
+                    if entity.kind == "project" {
+                        entity.validate_project()?;
+                    } else {
+                        entity.validate()?;
+                    }
+                }
                 if o.source.id() != self.id
                     || o.feedback.len() > 64
+                    || !o.valid_response()
                     || o.response_to == Some(self.id)
                     || o.feedback
                         .iter()
@@ -185,6 +199,9 @@ impl Document {
             }
             Fact::Episode(e) => {
                 e.retention.verify()?;
+                if let Some(place) = &e.observed_in {
+                    place.validate_project()?;
+                }
                 if experience::episode_id(e.experience) != self.id
                     || e.summary().len() > 8192
                     || e.sources.len() > 16384
@@ -264,11 +281,15 @@ impl Document {
                 if b.coverage == Coverage::Discarded {
                     a.coverage = Coverage::Discarded
                 }
-                if a.feedback.is_empty() {
-                    a.feedback = b.feedback.clone()
+                if a.feedback.is_empty() && a.response_to == b.response_to {
+                    a.feedback = b.feedback.clone();
+                    a.late_rejection = b.late_rejection;
+                    a.surprise = a.surprise.or(b.surprise);
+                    a.consequence = a.consequence.or(b.consequence);
                 }
             }
             (Fact::Episode(a), Fact::Episode(b)) => {
+                a.mixed_projects |= b.mixed_projects || a.observed_in != b.observed_in;
                 for id in &b.sources {
                     if !a.sources.contains(id) {
                         a.sources.push(*id)

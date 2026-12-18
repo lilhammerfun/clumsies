@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 
 pub fn item(hit: &Hit) -> Value {
     json!({
-        "reference":hit.reference, "text":hit.text, "origin":hit.origin, "scope":hit.scope,
+        "reference":hit.reference, "via":hit.via, "text":hit.text, "origin":hit.origin, "scope":hit.scope,
+        "claim":hit.claim,"period":hit.period,"observed_in":hit.observed_in,
         "conditions":hit.conditions, "only_here":hit.only_here,
         "validity":hit.validity, "exceptions":hit.exceptions, "historical":hit.historical,
         "verbatim":hit.verbatim, "partial":hit.partial, "actor":hit.actor,
@@ -27,6 +28,8 @@ pub fn fit(hits: &mut Vec<Hit>) -> bool {
         }
         false
     });
+    let kept: Vec<_> = hits.iter().map(|h| h.reference).collect();
+    hits.retain(|h| h.via.is_none_or(|r| kept.contains(&r)));
     hits.len() < previous
 }
 
@@ -41,6 +44,8 @@ mod tests {
     #[test]
     fn omit_oversized_utf8_item_without_losing_later_conditions_or_exceptions() {
         let short = Hit {
+            meaning_version: None,
+            via: None,
             reference: Reference {
                 id: Id::new_v4(),
                 revision: Id::new_v4(),
@@ -50,6 +55,9 @@ mod tests {
             origin: None,
             validity: None,
             scope: None,
+            claim: None,
+            observed_in: None,
+            period: None,
             conditions: vec![vec!["比较".into(), "选型".into()]],
             exceptions: vec!["不要表格".into()],
             only_here: true,

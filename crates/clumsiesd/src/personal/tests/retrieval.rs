@@ -15,6 +15,9 @@ fn request(session: &str, event: &str, query: &str) -> Request {
         host: "test".into(),
         request_id: event.into(),
         query: query.into(),
+        project: None,
+        as_of: None,
+        known_at: None,
         response_to: None,
         goal: None,
         historical: false,
@@ -36,23 +39,62 @@ async fn ask(lib: &Library, idx: &Index, event: &str, text: &str) -> Outcome {
         .unwrap()
 }
 
-#[tokio::test]
-async fn negative_feedback_expands_only_after_a_new_failed_action() {
+/// A fixed target and five independent distractors already exist before
+/// the first question. Only the answer and the user's evaluation follow.
+pub(super) async fn missed_technology() -> (bool, bool, bool) {
     let lib = Library::open().await;
     let idx = index(&lib);
-    let first = ask(&lib, &idx, "1", "桌面选型为什么这样决定").await;
-    assert_eq!(first.record.allowance.allowance_ms, 40);
-    lib.event("work", "2", Actor::Assistant, "因为大文件树卡顿")
-        .await;
+    let mut decision = input(
+        "history",
+        "1",
+        Actor::User,
+        "Clumsies 使用 Tauri 来降低长期维护成本。",
+    );
+    decision.occurred_at = Some(crate::personal::now() - 21 * 86_400_000);
     let prior = lib
-        .event(
-            "other",
-            "1",
-            Actor::User,
-            "我最看重三端共用一套界面，优先控制长期维护成本",
-        )
-        .await;
-    let correction = ask(&lib, &idx, "3", "你还是没抓住重点").await;
+        .db
+        .observe(decision, SourceAccess::Host, None)
+        .await
+        .unwrap();
+    let target = prior.affected[0];
+    let original_version = lib.document(target).await.version;
+    for technology in ["Rust", "React", "TypeScript", "Vite", "HawDB"] {
+        let event = lib
+            .event(
+                technology,
+                "1",
+                Actor::User,
+                &format!("Clumsies 使用 {technology}。"),
+            )
+            .await;
+        assert_eq!(event.affected.len(), 1);
+    }
+    let first = ask(&lib, &idx, "1", "Clumsies 使用哪些技术？").await;
+    assert_eq!(first.record.allowance.allowance_ms, 40);
+    assert_eq!(first.hits.len(), 5, "{first:?}");
+    assert!(!first.hits.iter().any(|h| h.reference.id == target));
+    lib.event(
+        "work",
+        "2",
+        Actor::Assistant,
+        "主要有 Rust、React 和 TypeScript。",
+    )
+    .await;
+    let rejection = "你还是没抓住重点";
+    lib.event("work", "3", Actor::User, rejection).await;
+    let req = request("work", "3", rejection);
+    let control = lib.db.normal_control(&idx, req.clone()).await.unwrap();
+    assert_eq!(control.record.allowance.allowance_ms, 40);
+    assert_eq!(control.hits.len(), 5, "{control:?}");
+    assert!(
+        !control.hits.iter().any(|h| h.reference.id == target),
+        "{control:?}"
+    );
+    let correction = lib
+        .db
+        .recall(&idx, req, lib.db.settings().await.unwrap(), Instant::now())
+        .await
+        .unwrap();
     assert_eq!(
         correction.record.response,
         Response::Expand,
@@ -60,6 +102,8 @@ async fn negative_feedback_expands_only_after_a_new_failed_action() {
     );
     assert_eq!(correction.record.previous, Some(first.record.id));
     assert_eq!(correction.record.allowance.allowance_ms, 120);
+    assert_eq!(lib.document(target).await.version, original_version);
+    assert_eq!(correction.record.used, None);
     assert!(
         correction
             .hits
@@ -67,10 +111,60 @@ async fn negative_feedback_expands_only_after_a_new_failed_action() {
             .any(|h| h.reference.id == prior.affected[0] && h.text.contains("维护成本")),
         "{correction:?}"
     );
-    let retry = ask(&lib, &idx, "3", "你还是没抓住重点").await;
+    let reference = correction
+        .hits
+        .iter()
+        .find(|h| h.reference.id == target)
+        .unwrap()
+        .reference;
+    let used = lib
+        .db
+        .adopt(
+            "test".into(),
+            "work".into(),
+            correction.record.id,
+            vec![reference],
+        )
+        .await
+        .unwrap();
+    let retry = ask(&lib, &idx, "3", rejection).await;
     assert_eq!(retry.record.id, correction.record.id);
     let repeated = ask(&lib, &idx, "4", "还是不对").await;
     assert_eq!(repeated.record.id, correction.record.id);
+    let answer = lib
+        .event(
+            "work",
+            "5",
+            Actor::Assistant,
+            "桌面端使用 Tauri，可以降低长期维护成本。",
+        )
+        .await;
+    let evaluation = lib.event("work", "6", Actor::User, "这就对了").await;
+    let approved = evaluation.feedback.iter().any(|f| {
+        f.action == Some(answer.event)
+            && f.assessment == clumsies_memory::feedback::Assessment::Accepted
+    });
+    (
+        correction.hits.iter().any(|h| h.reference.id == target),
+        used.used.as_deref() == Some(&[reference]),
+        approved,
+    )
+}
+
+#[tokio::test]
+async fn negative_feedback_recovers_a_preexisting_omission_with_an_independent_control() {
+    assert_eq!(missed_technology().await, (true, true, true));
+}
+
+#[tokio::test]
+async fn negative_feedback_expands_only_after_a_new_failed_action() {
+    let lib = Library::open().await;
+    let idx = index(&lib);
+    ask(&lib, &idx, "1", "桌面选型为什么这样决定").await;
+    lib.event("work", "2", Actor::Assistant, "因为大文件树卡顿")
+        .await;
+    let correction = ask(&lib, &idx, "3", "你还是没抓住重点").await;
+    assert_eq!(correction.record.allowance.allowance_ms, 120);
     lib.event("work", "5", Actor::Assistant, "目的是支持三端")
         .await;
     let third = ask(&lib, &idx, "6", "你还是没抓住重点").await;
@@ -221,6 +315,10 @@ async fn original_requests_require_consent_and_cannot_quote_a_summary() {
         result.hits.iter().any(|v| v.verbatim && v.text == original),
         "{result:?}"
     );
+    let quote = result.hits.iter().find(|v| v.verbatim).unwrap().reference;
+    let entries = lib.db.provided(result.record.id).await.unwrap();
+    let offered = entries.iter().find(|e| e.reference == quote).unwrap();
+    assert_eq!(offered.content.as_ref().unwrap().text, original);
     let root = lib.document(first.experience).await;
     let Fact::Experience(_) = root.fact else {
         panic!()
@@ -229,6 +327,9 @@ async fn original_requests_require_consent_and_cannot_quote_a_summary() {
         .release_originals(root.id, root.version)
         .await
         .unwrap();
+    let entries = lib.db.provided(result.record.id).await.unwrap();
+    let released = entries.iter().find(|e| e.reference == quote).unwrap();
+    assert!(released.content.is_none());
     req.request_id = "3".into();
     let gone = lib
         .db

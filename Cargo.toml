@@ -14,6 +14,12 @@ tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread", "net", "f
 uuid = { version = "1.23.4", features = ["v4", "serde"] }
 tempfile = "3.27.0"
 
+# Local hooks use the same retrieval deadlines in development and production.
+# Optimize the database hot path while retaining debug symbols in Clumsies.
 [profile.dev.package."hawdb"]
-# Large generated plans make full debug info costly on desktop builds.
+opt-level = 1
+debug = 0
+
+[profile.dev.package."hawdb-storage"]
+opt-level = 1
 debug = 0

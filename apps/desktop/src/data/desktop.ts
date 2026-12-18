@@ -4,8 +4,13 @@ import type {
   Assessment,
   Collection,
   Detail,
+  GraphMatches,
+  GraphSlice,
+  GraphTarget,
   Host,
   Id,
+  IdentityEdit,
+  IdentityResult,
   ImportReport,
   IndexStatus,
   Item,
@@ -15,13 +20,22 @@ import type {
   Settings,
   SourcePage,
   Status,
+  Subject,
   SyncStatus,
   Version,
 } from './contracts'
 
 type Change = { operation: 'revoke' | 'resume' } | { operation: 'correct'; meaning: Meaning }
 interface Operations {
-  query: [{ collection: Collection; text?: string; offset?: number; limit?: number }, Page<Item>]
+  graph_overview: [undefined, GraphSlice]
+  graph_search: [
+    { collection: Collection; text: string; offset: number; limit: number },
+    GraphMatches,
+  ]
+  graph_neighbors: [{ focus: GraphTarget; offset: number }, GraphSlice]
+  entities: [{ text: string; offset: number }, Page<Subject>]
+  entity_memories: [{ id: Id; offset: number }, Page<Item>]
+  resolve_identity: [IdentityEdit, IdentityResult]
   detail: [{ id: Id; offset: number }, Detail]
   provided: [{ recall: Id }, Provided[]]
   source: [{ event: Id; version: Id | null; offset: number }, SourcePage]
@@ -50,6 +64,10 @@ export function message(error: unknown) {
 
 export function readStatus() {
   return invoke<Status>('memory', { request: { command: { op: 'status' } } })
+}
+
+export function startMemorySpace() {
+  return invoke<void>('start_memory_space')
 }
 
 export type Provider = 'github' | 'google'

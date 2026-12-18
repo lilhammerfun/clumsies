@@ -17,9 +17,19 @@ use clumsies_memory::{
     text,
 };
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     time::{Duration, Instant},
 };
+
+#[derive(Clone, Copy)]
+struct Decision {
+    rank: u8,
+    answer: Id,
+    detail: u8,
+    // Equal support for incompatible answers is unresolved until a
+    // higher priority assertion is found. Input order does not break ties.
+    selected: Option<Id>,
+}
 
 #[derive(Clone)]
 pub(super) struct Run {
@@ -30,6 +40,7 @@ pub(super) struct Run {
     until: Instant,
     terms: BTreeSet<String>,
     seen: HashSet<Id>,
+    choices: BTreeMap<Id, Decision>,
     ranked: Vec<(f64, Hit)>,
     missing: Vec<String>,
 }
@@ -46,12 +57,16 @@ impl Run {
             until,
             terms,
             seen: HashSet::new(),
+            choices: BTreeMap::new(),
             ranked: Vec::new(),
             missing: Vec::new(),
         }
     }
     fn scope(&self) -> Scope<'_> {
         Scope {
+            focus: Some(&self.ctx.focus),
+            as_of: self.req.as_of,
+            known_at: self.req.known_at,
             goal: &self.ctx.goal,
             experience: self.ctx.record.experience,
             history: self.req.wants_history(),
@@ -92,16 +107,22 @@ impl Run {
                 .into(),
             );
         }
+        if self.choices.values().any(|d| d.selected.is_none()) {
+            self.missing
+                .push("同一条件下的记忆有冲突，已暂缓采用，需本人确认。".into());
+        }
         self.ctx.record.reason = reason;
         self.ctx.record.elapsed_us = self.started.elapsed().as_micros() as u64;
         self.sort();
         let limit = if mode == Response::Expand { 8 } else { 5 };
-        let hits = self
+        let mut hits: Vec<_> = self
             .ranked
             .into_iter()
             .take(limit)
             .map(|(_, h)| h)
             .collect();
+        let displayed: Vec<_> = hits.iter().map(|h| h.reference).collect();
+        hits.retain(|h| h.via.is_none_or(|v| displayed.contains(&v)));
         Ok((
             Outcome {
                 record: self.ctx.record,
@@ -154,7 +175,39 @@ impl Run {
 
     async fn retrieve(&mut self, db: &Store, index: &Index) -> Result<()> {
         let expand = self.ctx.record.response == Response::Expand;
+        if self.ctx.focus.ambiguous {
+            self.missing
+                .push("项目指代不明确，已保留需要确认的记忆。".into());
+        }
         self.stage_read(db, |run, conn| {
+            let related = selection::entities(conn, &run.req, &run.ctx, run.until)?;
+            if !related.is_empty() {
+                run.consider(conn, related, "entities")?;
+            }
+            // These lookups share one database read. A deadline can pass
+            // between them even when the outer task has not yielded yet.
+            if Instant::now() >= run.until {
+                return Ok(());
+            }
+            // Only join facts with a common time. A general request for
+            // historical material can contain unrelated periods.
+            if run.ctx.focus.indirect && (!run.req.wants_history() || run.req.has_snapshot()) {
+                let seed = run
+                    .ranked
+                    .iter()
+                    .map(|(_, hit)| hit.clone())
+                    .collect::<Vec<_>>();
+                selection::follow(conn, &mut run.ctx.focus, &seed, run.until)?;
+                if Instant::now() >= run.until {
+                    return Ok(());
+                }
+                let hints =
+                    selection::connected(conn, &run.ctx, run.req.has_snapshot(), run.until)?;
+                run.consider(conn, hints, "relations")?;
+                if Instant::now() >= run.until {
+                    return Ok(());
+                }
+            }
             let primary = selection::primary(conn, &run.req, &run.ctx)?;
             run.consider(conn, primary, "constraints")
         })
@@ -244,7 +297,7 @@ impl Run {
         hints: Vec<Hint>,
         stage: &str,
     ) -> Result<()> {
-        let before = self.ranked.len();
+        let mut accepted = 0;
         for hint in hints {
             if Instant::now() >= self.until {
                 break;
@@ -286,10 +339,38 @@ impl Run {
             let score = verify::score(&v, &self.terms, hint.boost) - penalty;
             if Instant::now() <= self.until {
                 self.seen.insert(id);
+                if let Some((choice, rank)) = v.choice {
+                    if let Some(old) = self.choices.get_mut(&choice.slot) {
+                        if old.rank > rank
+                            || (old.rank == rank
+                                && (old.selected.is_none()
+                                    || (old.answer == choice.answer
+                                        && old.detail >= choice.detail)))
+                        {
+                            continue;
+                        }
+                        self.ranked
+                            .retain(|(_, hit)| Some(hit.reference.id) != old.selected);
+                        if old.rank == rank && old.answer != choice.answer {
+                            old.selected = None;
+                            continue;
+                        }
+                    }
+                    self.choices.insert(
+                        choice.slot,
+                        Decision {
+                            rank,
+                            answer: choice.answer,
+                            detail: choice.detail,
+                            selected: Some(id),
+                        },
+                    );
+                }
                 self.ranked.push((score, v.hit));
+                accepted += 1;
             }
         }
-        self.stage(stage, self.ranked.len() - before);
+        self.stage(stage, accepted);
         Ok(())
     }
 

@@ -3,7 +3,7 @@
 
 use crate::{
     Id, RuleError, Timestamp,
-    feedback::{Assessment, Feedback},
+    feedback::{self, Assessment, Feedback, Response},
     retention::{Retention, Significance},
     stable_id, text,
 };
@@ -71,6 +71,9 @@ pub fn episode_id(experience: Id) -> Id {
 #[serde(deny_unknown_fields)]
 pub struct ObservationInput {
     pub source: Source,
+    /// Supplied by the host, distinct from entities named in the message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<crate::world::Entity>,
     pub actor: Actor,
     pub text: String,
     #[serde(default)]
@@ -88,6 +91,12 @@ pub struct ObservationInput {
 impl ObservationInput {
     pub fn validate(&self, now: Timestamp) -> Result<(), RuleError> {
         self.source.validate()?;
+        if let Some(project) = &self.project {
+            project.validate_project()?;
+            if !project.aliases.is_empty() || project.anchor.is_some() {
+                return Err(RuleError::Invalid("host project aliases"));
+            }
+        }
         if self.text.trim().is_empty() || self.text.len() > MAX_SOURCE_BYTES {
             return Err(RuleError::Invalid("observation size"));
         }
@@ -149,10 +158,22 @@ pub struct Observation {
     pub source: Source,
     pub occurred_at: Option<Timestamp>,
     pub seen_at: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_in: Option<crate::world::Entity>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<crate::world::Entity>,
+    /// An ambiguous reference was observed. A later clarification can
+    /// re-read the retained message without editing this observation.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ambiguous: bool,
     pub response_to: Option<Id>,
     pub recall_id: Option<Id>,
     pub coverage: Coverage,
     pub feedback: Vec<Feedback>,
+    /// An objection recognized only after the original decision cannot
+    /// retroactively broaden the search, even on another device.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub late_rejection: bool,
     #[serde(default)]
     pub surprise: Option<u8>,
     #[serde(default)]
@@ -160,6 +181,24 @@ pub struct Observation {
 }
 
 impl Observation {
+    pub(crate) fn valid_response(&self) -> bool {
+        !self.late_rejection
+            || self.actor == Actor::User
+                && feedback::response(&self.feedback, self.response_to) == Response::Expand
+                && self.response_to.is_some_and(|action| {
+                    self.feedback
+                        .iter()
+                        .any(|f| f.judge == feedback::Judge::SystemOne && f.rejects_action(action))
+                })
+    }
+
+    pub fn response(&self) -> Response {
+        match feedback::response(&self.feedback, self.response_to) {
+            Response::Expand if self.late_rejection => Response::Normal,
+            response => response,
+        }
+    }
+
     pub fn significance(&self) -> Significance {
         Significance {
             emotion: self
@@ -195,8 +234,18 @@ pub struct Original {
     pub text: String,
 }
 
+impl Original {
+    pub fn quotation(&self) -> String {
+        self.text.chars().take(1800).collect()
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Episode {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_in: Option<crate::world::Entity>,
+    #[serde(default)]
+    pub mixed_projects: bool,
     pub experience: Id,
     pub goal: String,
     pub action: Option<String>,
@@ -211,6 +260,8 @@ impl Episode {
         Self {
             experience,
             goal: goal.into(),
+            observed_in: None,
+            mixed_projects: false,
             action: None,
             outcome: None,
             feedback: None,
@@ -221,6 +272,15 @@ impl Episode {
     pub fn append(&mut self, event: &Observation, text: &str) {
         if event.experience != self.experience || self.sources.contains(&event.source.id()) {
             return;
+        }
+        if self.sources.is_empty() {
+            self.observed_in.clone_from(&event.observed_in);
+        } else if event.actor == Actor::User
+            && event.observed_in.is_some()
+            && self.observed_in.as_ref().map(|p| p.id())
+                != event.observed_in.as_ref().map(|p| p.id())
+        {
+            self.mixed_projects = true;
         }
         if !self.sources.is_empty() && event.actor == Actor::User {
             self.feedback = Some(text::short(text, 144));

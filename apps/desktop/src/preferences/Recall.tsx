@@ -1,3 +1,6 @@
+import { itemVariants } from '@/components/ui/item'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useLibrary } from '../data/library'
@@ -21,7 +24,7 @@ export function Recall(props: SettingsProps) {
           !values.observe || !values.recall || !values.budget_ms
             ? '只有开启对话记录和记忆检索，并把时间上限设为大于 0 时，才能自动清理。'
             : values.sync
-              ? '只清理反复查找仍未找到的内容。受保护的记忆和经历会保留。使用多台设备时暂停清理。'
+              ? '只清理反复查找仍未找到的内容。受保护的记忆和对话会保留。使用多台设备时暂停清理。'
               : '请先开启同步，确认这个账号只在一台设备上使用。'
         }
         checked={values.auto_release}
@@ -53,13 +56,13 @@ export function Recall(props: SettingsProps) {
             : '如果搜索结果有遗漏，可以重建索引。已有记忆和原文会保留。'
         }
       >
-        <button
-          className="btn"
+        <Button
+          variant="outline"
           disabled={busy || rebuild.isPending}
           onClick={() => rebuild.mutate()}
         >
           重建索引
-        </button>
+        </Button>
       </Setting>
       {rebuild.isSuccess && <small role="status">已安排重建索引。</small>}
       <Failure error={rebuild.error} />
@@ -97,7 +100,7 @@ export function Budget({ values, busy, update }: SettingsProps) {
   const valid = limit !== '' && Number.isInteger(amount) && amount >= 0 && amount <= 60000
   return (
     <form
-      className="budget"
+      className={itemVariants({ variant: 'record', className: 'budget' })}
       onSubmit={(event) => {
         event.preventDefault()
         if (valid) update({ budget_ms: amount })
@@ -106,7 +109,7 @@ export function Budget({ values, busy, update }: SettingsProps) {
       <label htmlFor="budget">检索时间上限</label>
       <p>找到相关记忆就会提前结束。如果你指出回答有遗漏，Clumsies 可以在这个时限内扩大查找范围。</p>
       <div className="row">
-        <input
+        <Input
           id="budget"
           type="number"
           min="0"
@@ -117,13 +120,13 @@ export function Budget({ values, busy, update }: SettingsProps) {
           onChange={(e) => setLimit(e.target.value)}
         />
         毫秒
-        <button
-          className="btn"
+        <Button
+          variant="outline"
           type="submit"
           disabled={busy || !valid || amount === values.budget_ms}
         >
           保存上限
-        </button>
+        </Button>
       </div>
       {!valid ? (
         <small role="alert" className="red">

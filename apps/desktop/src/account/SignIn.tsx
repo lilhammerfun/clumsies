@@ -1,4 +1,8 @@
-import { OTPInput, REGEXP_ONLY_DIGITS } from 'input-otp'
+import { Input } from '@/components/ui/input'
+import { Button } from '@/components/ui/button'
+import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
+import { Woodcut } from '../shared/Woodcut'
+import { REGEXP_ONLY_DIGITS } from 'input-otp'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   cancelSignIn,
@@ -118,7 +122,7 @@ function Options({ done, methods }: { done: () => Promise<void>; methods: Method
           <label htmlFor="signin-email" className="field-label">
             邮箱
           </label>
-          <input
+          <Input
             id="signin-email"
             type="email"
             autoComplete="email"
@@ -141,11 +145,11 @@ function Options({ done, methods }: { done: () => Promise<void>; methods: Method
                 <label className="field-label" htmlFor="signin-code">
                   验证码
                 </label>
-                <button disabled={busy || remaining > 0} type="button" onClick={() => void send()}>
+                <Button variant="link" size="link" disabled={busy || remaining > 0} type="button" onClick={() => void send()}>
                   {remaining > 0 ? remaining + ' 秒后重发' : '重发验证码'}
-                </button>
+                </Button>
               </div>
-              <OTPInput
+              <InputOTP
                 pushPasswordManagerStrategy="none"
                 id="signin-code"
                 autoComplete="one-time-code"
@@ -161,21 +165,16 @@ function Options({ done, methods }: { done: () => Promise<void>; methods: Method
                   setCode(value)
                   setError(undefined)
                 }}
-                render={({ slots }) => (
-                  <div className="code-slots" aria-hidden="true">
-                    {slots.map((slot, i) => (
-                      <span key={i} className={slot.isActive ? 'active' : ''}>
-                        {slot.char}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              />
+              >
+                <InputOTPGroup aria-hidden="true">
+                  {Array.from({length:6}, (_,index)=><InputOTPSlot index={index} key={index} />)}
+                </InputOTPGroup>
+              </InputOTP>
               <small role="status">验证码已发送，10 分钟内有效。</small>
             </>
           )}
-          <button
-            className="btn primary"
+          <Button
+            type="submit" size="lg" className="w-full"
             disabled={busy || !email.trim() || (!!challenge && code.length !== 6)}
           >
             {pending === 'send'
@@ -185,26 +184,26 @@ function Options({ done, methods }: { done: () => Promise<void>; methods: Method
                 : challenge
                   ? '登录'
                   : '发送验证码'}
-          </button>
+          </Button>
         </form>
       )}
       {methods.email && enabled.length > 0 && <div className="login-divider">或</div>}
       {enabled.map(({ name, id, mark }) => (
-        <button key={id} className="btn" disabled={busy} onClick={() => void authorize(id)}>
+        <Button key={id} variant="outline" size="lg" data-provider={id} disabled={busy} onClick={() => void authorize(id)}>
           <img src={mark} alt="" width="18" height="18" />
           {pending === id ? '正在打开浏览器…' : '使用 ' + name + ' 登录'}
-        </button>
+        </Button>
       ))}
       {browser && (
         <div className="between">
           <Loading>请在浏览器中完成授权</Loading>
-          <button className="text" onClick={() => setBrowser(undefined)}>
+          <Button variant="link" size="link" onClick={() => setBrowser(undefined)}>
             取消授权
-          </button>
+          </Button>
         </div>
       )}
       <Failure error={error} />
-      <small>首次登录自动注册。不同登录方式的记忆相互独立。</small>
+      <small>首次登录将创建账号。各登录方式的记忆独立保存。</small>
     </>
   )
 }
@@ -229,19 +228,10 @@ export function SignIn({ done, notice }: { done: () => Promise<void>; notice: st
   }, [attempt])
   return (
     <main className="signin">
-      <section className="welcome">
-        <Brand />
-        <div className="portrait-art">
-          <img src="/portrait.webp" alt="" />
-        </div>
-        <h1>让智能体记住你的偏好</h1>
-        <p>在 Codex 里说过的偏好，换到 Claude Code 也能沿用。</p>
-      </section>
+      <Woodcut />
+      <Brand />
       <section className="auth" aria-labelledby="signin-title">
-        <h2 id="signin-title">
-          <img src="/mark.svg" width="32" height="32" alt="" />
-          登录 Clumsies
-        </h2>
+        <h1 id="signin-title">登录</h1>
         {notice && (
           <p className="notice" role="status">
             {notice}

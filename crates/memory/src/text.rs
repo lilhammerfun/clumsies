@@ -1,6 +1,6 @@
 //! Normalization shared by the local fallback, graph search and scope checks.
 
-use std::collections::BTreeSet;
+use std::{borrow::Cow, collections::BTreeSet};
 use unicode_normalization::UnicodeNormalization;
 
 pub fn normalized(text: &str) -> String {
@@ -27,6 +27,46 @@ pub fn short(text: &str, limit: usize) -> String {
 
 pub fn contains_any(text: &str, needles: &[&str]) -> bool {
     needles.iter().any(|p| text.contains(p))
+}
+
+/// A quotation can span clause and sentence boundaries. Keep the speaker's
+/// words on either side without concatenating them into a new predicate.
+#[derive(Default)]
+pub struct Quotations {
+    closing: Option<char>,
+}
+
+impl Quotations {
+    pub fn outside<'a>(&mut self, fragment: &'a str) -> Cow<'a, str> {
+        let mut start = 0;
+        let mut outside = String::new();
+        for (i, ch) in fragment.char_indices() {
+            if let Some(close) = self.closing {
+                if ch == close {
+                    self.closing = None;
+                    start = i + ch.len_utf8();
+                }
+                continue;
+            }
+            self.closing = Some(match ch {
+                '“' => '”',
+                '‘' => '’',
+                '「' => '」',
+                '『' => '』',
+                '"' | '`' => ch,
+                _ => continue,
+            });
+            outside.push_str(&fragment[start..i]);
+            outside.push(' ');
+        }
+        if self.closing.is_none() {
+            if start == 0 {
+                return Cow::Borrowed(fragment);
+            }
+            outside.push_str(&fragment[start..]);
+        }
+        Cow::Owned(outside)
+    }
 }
 
 /// Include Latin words and overlapping CJK bigrams. This also makes literal

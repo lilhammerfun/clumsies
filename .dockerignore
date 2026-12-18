@@ -23,3 +23,11 @@ zig-pkg
 **/._*
 __MACOSX
 **/__MACOSX
+**/gen
+**/binaries
+**/target
+**/dist
+human
+output
+site
+packages

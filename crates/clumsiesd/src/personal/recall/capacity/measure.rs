@@ -114,6 +114,9 @@ impl Target {
         }
         let limit = Duration::from_millis(u64::from(budget));
         let scope = verify::Scope {
+            focus: None,
+            as_of: None,
+            known_at: None,
             goal: cue,
             experience: self.parent,
             history: true,

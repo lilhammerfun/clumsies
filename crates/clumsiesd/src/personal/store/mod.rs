@@ -1,11 +1,14 @@
 //! One persistent HawDB directory per authenticated person and service.
 //! The same commit publishes relational facts, graph edges, CJK full text,
 //! new versions, and work for the vector projection and cloud.
+pub(super) mod attention;
 mod connection;
+pub(super) mod entities;
 mod graph;
 pub(super) mod offers;
 mod open;
 mod records;
+pub(super) mod timeline;
 
 use super::{Error, Result};
 use clumsies_bridge::settings::{Preferences, Settings, SyncStatus};
@@ -21,6 +24,7 @@ pub(super) use records::{decode, fetch, get, keywords, put, write_remote};
 #[derive(Clone)]
 pub(super) struct Store {
     db: Arc<Mutex<Database>>,
+    pub reviews: Arc<super::analysis::Reviews>,
     pub device: Id,
 }
 

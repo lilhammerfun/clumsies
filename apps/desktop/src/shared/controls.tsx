@@ -1,5 +1,6 @@
-import { Dialog } from '@base-ui/react/dialog'
-import { LoaderCircle, X, type LucideIcon } from 'lucide-react'
+import { Dialog, DialogContent, DialogClose, DialogTitle } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { IconLoader2, IconX, type Icon as TablerIcon } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { message } from '../data/desktop'
 
@@ -15,33 +16,37 @@ export function Brand() {
 export function IconButton({
   label,
   icon: Icon,
+  className,
   onClick,
   disabled,
 }: {
   label: string
-  icon: LucideIcon
+  icon: TablerIcon
+  className?: string
   onClick: () => void
   disabled?: boolean
 }) {
   return (
-    <button
+    <Button
       type="button"
-      className="icon"
+      size="icon"
+      variant="ghost"
+      className={className}
       aria-label={label}
       title={label}
       onClick={onClick}
       disabled={disabled}
     >
       <Icon />
-    </button>
+    </Button>
   )
 }
 
 export function CloseButton() {
   return (
-    <Dialog.Close className="icon" aria-label="关闭" title="关闭">
-      <X />
-    </Dialog.Close>
+    <DialogClose render={<Button variant="ghost" size="icon" />} aria-label="关闭" title="关闭">
+      <IconX />
+    </DialogClose>
   )
 }
 
@@ -55,31 +60,28 @@ export function Overlay({
   title: string
   children: ReactNode
   close: () => void
-  variant?: 'drawer' | 'dialog' | 'preferences' | 'search'
+  variant?: 'dialog' | 'preferences'
   busy?: boolean
 }) {
   return (
-    <Dialog.Root
+    <Dialog
       open
       onOpenChange={(open) => {
         if (!open && !busy) close()
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="backdrop" />
-        <Dialog.Popup className={'overlay ' + variant}>
-          <Dialog.Title className="sr-only">{title}</Dialog.Title>
-          {children}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      <DialogContent className={'overlay ' + variant} showCloseButton={false}>
+        <DialogTitle className="sr-only">{title}</DialogTitle>
+        {children}
+      </DialogContent>
+    </Dialog>
   )
 }
 
 export function Loading({ children = '正在读取…' }: { children?: ReactNode }) {
   return (
     <div className="loading" role="status">
-      <LoaderCircle className="spin" />
+      <IconLoader2 className="spin" />
       {children}
     </div>
   )
@@ -91,19 +93,10 @@ export function Failure({ error, retry }: { error: unknown; retry?: () => void }
     <div className="error" role="alert">
       <span>{message(error)}</span>
       {retry && (
-        <button className="text" onClick={retry} type="button">
+        <Button variant="link" size="link" onClick={retry} type="button">
           重试
-        </button>
+        </Button>
       )}
-    </div>
-  )
-}
-
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className="empty">
-      <h3>{title}</h3>
-      {children}
     </div>
   )
 }
@@ -136,16 +129,12 @@ export function Confirm({
       <div className="explain">{description}</div>
       <Failure error={error} />
       <div className="actions">
-        <button className="btn" onClick={onCancel} disabled={busy}>
+        <Button variant="outline" onClick={onCancel} disabled={busy}>
           取消
-        </button>
-        <button
-          className={'btn primary' + (danger ? ' destroy' : '')}
-          disabled={busy}
-          onClick={onConfirm}
-        >
+        </Button>
+        <Button variant={danger ? 'destructive' : 'default'} disabled={busy} onClick={onConfirm}>
           {busy ? '处理中…' : action}
-        </button>
+        </Button>
       </div>
     </Overlay>
   )

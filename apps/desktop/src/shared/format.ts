@@ -21,6 +21,10 @@ export function hostName(host: string) {
   return host
 }
 
+export function titleKey(title: string) {
+  return title.trim().replace(/[。.!！]$/, '')
+}
+
 const clock = new Intl.DateTimeFormat('zh-CN', {
   hour: '2-digit',
   minute: '2-digit',

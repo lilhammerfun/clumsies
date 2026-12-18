@@ -3,7 +3,7 @@
 use super::store::{Fields, Statements, key};
 use super::{
     Error, Result,
-    analysis::Services,
+    analysis::{Pending, Services},
     learning, now,
     store::{self, Connection, Store},
 };
@@ -42,17 +42,33 @@ pub(super) enum SourceAccess {
 impl Store {
     pub async fn observe(
         &self,
+        input: ObservationInput,
+        access: SourceAccess,
+        judgment: Option<Judgment>,
+    ) -> Result<Receipt> {
+        self.observe_with_review(input, access, judgment, false)
+            .await
+    }
+
+    pub(super) async fn observe_with_review(
+        &self,
         mut input: ObservationInput,
         access: SourceAccess,
         judgment: Option<Judgment>,
+        review: bool,
     ) -> Result<Receipt> {
         let at = now();
         input.validate(at)?;
         if access == SourceAccess::Host && input.occurred_at.is_none() {
             input.occurred_at = Some(at);
         }
-        self.write(move |tx| ingest(tx, input, access, judgment, at))
-            .await
+        let (receipt, pending) = self
+            .write(move |tx| ingest(tx, input, access, judgment, at))
+            .await?;
+        if review && let Some(job) = pending {
+            self.reviews.enqueue(job);
+        }
+        Ok(receipt)
     }
 }
 
@@ -76,7 +92,8 @@ impl Services {
                         .map(|input| {
                             let at = now();
                             input.validate(at)?;
-                            ingest(tx, input, SourceAccess::Import, None, at).map(import_status)
+                            ingest(tx, input, SourceAccess::Import, None, at)
+                                .map(|(receipt, _)| import_status(receipt))
                         })
                         .collect::<Result<Vec<_>>>()
                 })
@@ -133,7 +150,7 @@ fn ingest(
     access: SourceAccess,
     judgment: Option<Judgment>,
     at: Timestamp,
-) -> Result<Receipt> {
+) -> Result<(Receipt, Option<Pending>)> {
     let settings = store::settings(tx)?;
     let permissions = &settings.values;
     if !permissions.observe
@@ -149,7 +166,7 @@ fn ingest(
         if event.actor != input.actor || input.experience.is_some_and(|x| x != event.experience) {
             return Err(RuleError::Invalid("source identity was reused").into());
         }
-        return Ok(receipt(&event, true, vec![]));
+        return Ok((receipt(&event, true, vec![]), None));
     }
     let prior = previous(tx, &input, at)?;
     let judgment =
@@ -171,6 +188,17 @@ fn ingest(
         )?;
     }
     bind_recall(tx, &mut event)?;
+    let catalog = if !input.partial && input.actor == Actor::User {
+        let catalog =
+            super::world::Catalog::for_source(tx, &input.text, event.observed_in.as_ref(), id)?;
+        if !super::identity::compares_identities(&input.text) {
+            event.mentions = catalog.mentions(&input.text);
+        }
+        event.ambiguous = catalog.has_collision(&input.text);
+        Some(catalog)
+    } else {
+        None
+    };
     let source = Document::new(id, Fact::Observation(event.clone()), at);
     store::put(tx, &source)?;
     if permissions.keep_originals {
@@ -185,16 +213,21 @@ fn ingest(
         )?;
     }
     update_episode(tx, &experience, &event, &input.text, at)?;
-    let affected = if input.partial {
-        Vec::new()
-    } else {
-        learning::from_message(tx, &event, &input.text, access, at)?
+    let affected = match catalog {
+        Some(catalog) => learning::from_message(tx, &event, &input.text, access, at, &catalog)?,
+        None => Vec::new(),
     };
+    let mut pending = None;
     if permissions.external_analysis
         && permissions.keep_originals
         && !input.partial
         && input.actor == Actor::User
     {
+        if let Some(ref action) = prior
+            && matches!(&action.fact, Fact::Observation(o) if o.actor.is_action() && o.source.host == event.source.host && o.coverage == Coverage::Full)
+        {
+            pending = Some(Pending::new(&source, action, settings.version, access));
+        }
         tx.exec(
             "INSERT INTO analysis_queue(event_id,version,priority,attempts,next_at)
              VALUES($1,$2,$3,0,$4)",
@@ -222,7 +255,7 @@ fn ingest(
             &[key(row.id("id")?), Value::Int(at)],
         )?;
     }
-    Ok(receipt(&event, false, affected))
+    Ok((receipt(&event, false, affected), pending))
 }
 
 fn receipt(event: &Observation, duplicate: bool, affected: Vec<Id>) -> Receipt {
@@ -231,7 +264,7 @@ fn receipt(event: &Observation, duplicate: bool, affected: Vec<Id>) -> Receipt {
         experience: event.experience,
         duplicate,
         feedback: event.feedback.clone(),
-        response: feedback::response(&event.feedback, event.response_to),
+        response: event.response(),
         affected,
     }
 }
@@ -290,6 +323,34 @@ pub(super) fn previous(
     Ok(Some(doc))
 }
 
+/// Keep explicit local attributions when a provider conflates clauses.
+/// A conflict also invalidates aggregate scores for the whole message.
+pub(super) fn apply_feedback(parts: &mut Vec<Feedback>, j: &Judgment) -> bool {
+    let mut consistent = true;
+    // Only replace an assessment for a span the judge actually handled.
+    // An uncertain first clause must not hide a later, clear objection.
+    for judged in &j.feedback {
+        let overlaps =
+            |local: &feedback::Feedback| local.start < judged.end && judged.start < local.end;
+        // A single model fragment may cover several clauses. Preserve
+        // explicit attribution when the model merges or reverses them.
+        if parts.iter().filter(|local| overlaps(local)).any(|local| {
+            local.assessment != Assessment::Unknown && local.assessment != judged.assessment
+        }) {
+            consistent = false;
+            continue;
+        }
+        if judged.assessment == Assessment::Unknown && parts.iter().any(overlaps) {
+            continue;
+        }
+        parts.retain(|local| !overlaps(local));
+        parts.push(judged.clone());
+    }
+    parts.sort_by_key(|part| part.start);
+    parts.truncate(64);
+    consistent
+}
+
 fn associate(
     input: &ObservationInput,
     prior: Option<&Document>,
@@ -319,21 +380,7 @@ fn associate(
                 )
             })
     });
-    if let Some(j) = &assessed {
-        // Only replace an assessment for a span the judge actually handled.
-        // An uncertain first clause must not hide a later, clear objection.
-        for judged in &j.feedback {
-            let overlaps =
-                |local: &feedback::Feedback| local.start < judged.end && judged.start < local.end;
-            if judged.assessment == Assessment::Unknown && parts.iter().any(overlaps) {
-                continue;
-            }
-            parts.retain(|local| !overlaps(local));
-            parts.push(judged.clone());
-        }
-        parts.sort_by_key(|part| part.start);
-        parts.truncate(64);
-    }
+    let assessed = assessed.filter(|j| apply_feedback(&mut parts, j));
     let continues = input.actor != Actor::User
         || input.response_to.is_some()
         || parts.iter().any(|f| f.action.is_some())
@@ -363,10 +410,14 @@ fn associate(
         source: input.source.clone(),
         occurred_at: input.occurred_at,
         seen_at: at,
+        observed_in: input.project.clone(),
+        mentions: Vec::new(),
+        ambiguous: false,
         response_to: input.response_to.or_else(|| related.map(|o| o.source.id())),
         recall_id: input.recall_id,
         coverage,
         feedback: parts,
+        late_rejection: false,
         surprise: assessed.as_ref().and_then(|j| j.surprise),
         consequence: assessed.as_ref().and_then(|j| j.consequence),
     })

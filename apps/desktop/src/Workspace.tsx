@@ -1,54 +1,83 @@
-import { Command, Fingerprint, History, Layers3, Search, Settings2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useLibrary } from './data/library'
-import type { Id } from './data/contracts'
-import { Brand, IconButton } from './shared/controls'
-import { Portrait } from './library/Portrait'
-import { Browse, SearchDialog } from './library/Browse'
-import { Drawer } from './detail/Drawer'
+import { createReactComponent, IconLoader2 } from '@tabler/icons-react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import type { GraphTarget } from './data/contracts'
+import { Brand, Failure, Loading } from './shared/controls'
+import { FirstRun } from './library/FirstRun'
 import { Preferences, type Section } from './preferences/Preferences'
+import { AccountMenu } from './account/AccountMenu'
+import { Search } from './space/Search'
+import { extend, type Neighborhood } from './space/model'
+import { useSpace } from './space/useSpace'
+import { Inspector } from './detail/Inspector'
 
-const tabs = [
-  { name: '画像', icon: Fingerprint },
-  { name: '记忆', icon: Layers3 },
-  { name: '经历', icon: History },
-] as const
-type Tab = (typeof tabs)[number]['name']
+const MapCanvas = lazy(() => import('./space/MapCanvas'))
+
+const IconNodeDetails = createReactComponent('outline', 'node-details', 'NodeDetails', [
+  ['circle', { cx: '5.5', cy: '7', r: '2.75', key: 'top' }],
+  ['circle', { cx: '5.5', cy: '17', r: '2.75', key: 'bottom' }],
+  ['path', { d: 'M12 7h9.25M12 17h9.25', key: 'lines' }],
+])
 
 export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void }) {
-  const { library } = useLibrary()
-  const [tab, setTab] = useState<Tab>('画像')
-  const [detail, setDetail] = useState<Id>()
+  const input = useRef<HTMLInputElement>(null)
   const [preferences, setPreferences] = useState<Section>()
-  const [searching, setSearching] = useState(false)
   const [notice, setNotice] = useState('')
-  function navigate(page: Tab) {
-    setTab(page)
-    setSearching(false)
-    setDetail(undefined)
-  }
+  const [trail, setTrail] = useState<GraphTarget[]>([])
+  const inspectorId = useId()
+  const [collapsed, setCollapsed] = useState(false)
+  const [windows, setWindows] = useState<Neighborhood[]>([])
+  const [request, locate] = useState(0)
+  const focus = trail[trail.length - 1]
+  const { scene, branch, empty, busy, error, retry, next } = useSpace(windows)
 
+  function open(target: GraphTarget, follow = false) {
+    setCollapsed(false)
+    setTrail((current) => {
+      if (!follow) return [target]
+      const earlier = current.findIndex((t) => t.id === target.id)
+      return earlier < 0 ? [...current, target] : current.slice(0, earlier + 1)
+    })
+    setWindows((w) => extend(w, target))
+    locate((n) => n + 1)
+  }
+  function close() {
+    setWindows((w) => w.slice(-3))
+    setTrail([])
+  }
+  function reset() {
+    setTrail([])
+    setWindows([])
+    locate((n) => n + 1)
+  }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.isComposing) return
-      if (detail || preferences || searching) return
-      const key = event.key.toLowerCase()
-      if (key === 'k') {
-        event.preventDefault()
-        setSearching(true)
-      }
-      if (key === ',') {
-        event.preventDefault()
-        setPreferences('account')
-      }
-      if (['1', '2', '3'].includes(key)) {
-        event.preventDefault()
-        navigate(tabs[Number(key) - 1].name)
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        preferences ||
+        document.querySelector('[role="dialog"],[role="menu"]')
+      )
+        return
+      if (event.key === 'Escape') {
+        if (event.target !== input.current && !document.querySelector('[role="listbox"]')) close()
+      } else if (event.metaKey || event.ctrlKey) {
+        const key = event.key.toLowerCase()
+        if (key === 'k') {
+          event.preventDefault()
+          input.current?.focus()
+          input.current?.select()
+        } else if (key === ',') {
+          event.preventDefault()
+          setPreferences('account')
+        }
       }
     }
-    window.addEventListener('keydown', shortcut)
-    return () => window.removeEventListener('keydown', shortcut)
-  }, [detail, preferences, searching])
+    // Base UI can unmount a popup before the same Escape reaches the bubble phase.
+    window.addEventListener('keydown', shortcut, true)
+    return () => window.removeEventListener('keydown', shortcut, true)
+  }, [preferences])
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(''), 3600)
@@ -57,60 +86,88 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
 
   return (
     <div className="workspace">
-      <header className="topbar">
+      <header className="topbar" data-tauri-drag-region="deep">
         <Brand />
-        <nav aria-label="主导航">
-          {tabs.map(({ name, icon: Icon }) => (
-            <button
-              key={name}
-              aria-current={tab === name ? 'page' : undefined}
-              onClick={() => navigate(name)}
+        <Search input={input} select={(item) => open(item.target)} clear={reset} />
+        <div className="workspace-actions" data-tauri-drag-region="false">
+          {focus && (
+            <Button
+              className="inspector-toggle rounded-full"
+              variant="ghost"
+              size="icon"
+              aria-label="节点详情"
+              aria-controls={inspectorId}
+              aria-expanded={!collapsed}
+              title={collapsed ? '展开详情' : '收起详情'}
+              onClick={() => setCollapsed((value) => !value)}
             >
-              <Icon />
-              {name}
-            </button>
-          ))}
-        </nav>
-        <div className="tools">
-          <button
-            className="quick"
-            aria-label="搜索"
-            title="搜索记忆和经历"
-            onClick={() => setSearching(true)}
-          >
-            <Search />
-            <kbd aria-hidden>{navigator.platform.includes('Mac') ? <Command /> : 'Ctrl + '}K</kbd>
-          </button>
-          <span className="settings-button">
-            <IconButton label="设置" icon={Settings2} onClick={() => setPreferences('account')} />
-            {(library.sync.last_error || library.index.last_error) && (
-              <i aria-label="同步或搜索遇到问题，请打开设置查看" />
-            )}
-          </span>
+              <IconNodeDetails aria-hidden />
+            </Button>
+          )}
+          <AccountMenu settings={setPreferences} signedOut={signedOut} />
         </div>
       </header>
-      {tab === '画像' ? (
-        <Portrait open={setDetail} settings={setPreferences} navigate={navigate} />
-      ) : (
-        <Browse key={tab} experiences={tab === '经历'} open={setDetail} />
-      )}
-      {preferences && (
-        <Preferences
-          initial={preferences}
-          close={() => setPreferences(undefined)}
-          signedOut={signedOut}
-        />
-      )}
-      {searching && (
-        <SearchDialog
-          open={(id) => {
-            setSearching(false)
-            setDetail(id)
-          }}
-          close={() => setSearching(false)}
-        />
-      )}
-      {detail && <Drawer initial={detail} close={() => setDetail(undefined)} notify={setNotice} />}
+      <div className="space">
+        <section aria-label="记忆空间" className="map" aria-busy={busy}>
+          {scene.nodes.length ? (
+            <Suspense fallback={<Loading />}>
+              <MapCanvas
+                scene={scene}
+                focus={focus}
+                request={request}
+                select={open}
+                clear={close}
+              />
+              {busy && (
+                <IconLoader2
+                  className="spin absolute bottom-8 left-8 text-muted-foreground"
+                  aria-label="读取关联"
+                />
+              )}
+              {focus?.kind === 'experience' && next != null && (
+                <Button
+                  className="more-links"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setWindows((w) => extend(w, focus, next))}
+                >
+                  显示更多关联
+                </Button>
+              )}
+            </Suspense>
+          ) : busy ? (
+            <Loading />
+          ) : empty && !error ? (
+            <FirstRun settings={setPreferences} />
+          ) : null}
+          {error && (
+            <div className="graph-error">
+              <Failure error={error} retry={retry} />
+            </div>
+          )}
+        </section>
+        {focus && (
+          <Inspector
+            key={focus.id}
+            id={inspectorId}
+            hidden={collapsed}
+            target={focus}
+            branch={branch}
+            busy={busy}
+            more={next != null ? () => setWindows((w) => extend(w, focus, next)) : undefined}
+            point={scene.nodes.find((n) => n.target.id === focus.id)}
+            back={trail.length > 1 ? () => open(trail[trail.length - 2], true) : undefined}
+            follow={(next) => open(next, true)}
+            saved={setNotice}
+            removed={(message) => {
+              reset()
+              setNotice(message)
+            }}
+          />
+        )}
+      </div>
+      {preferences && <Preferences initial={preferences} close={() => setPreferences(undefined)} />}
       {notice && (
         <div className="toast" role="status">
           {notice}

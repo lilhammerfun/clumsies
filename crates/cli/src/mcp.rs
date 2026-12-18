@@ -34,6 +34,12 @@ struct Query {
     request_id: String,
     /// The current user's request, including any correction.
     query: String,
+    /// Name of the current project, when known.
+    project: Option<String>,
+    /// Optional valid time in Unix milliseconds.
+    as_of: Option<i64>,
+    /// Optional knowledge cut-off in Unix milliseconds.
+    known_at: Option<i64>,
     /// ID of the action the user is evaluating, if known.
     response_to: Option<Id>,
     /// Experience ID if explicitly continuing an earlier goal.
@@ -56,6 +62,7 @@ struct Event {
     actor: Actor,
     /// Visible text from the indicated actor, without secrets or hidden reasoning.
     text: String,
+    project: Option<String>,
     occurred_at: Option<i64>,
     response_to: Option<Id>,
     experience: Option<Id>,
@@ -122,6 +129,12 @@ impl Memory {
             session: input.session,
             request_id: input.request_id,
             query: input.query,
+            project: input
+                .project
+                .as_deref()
+                .map(clumsies_memory::world::Entity::project),
+            as_of: input.as_of,
+            known_at: input.known_at,
             response_to: input.response_to,
             goal: input.goal,
             historical: input.historical,
@@ -145,6 +158,10 @@ impl Memory {
             },
             actor: event.actor,
             text: event.text,
+            project: event
+                .project
+                .as_deref()
+                .map(clumsies_memory::world::Entity::project),
             occurred_at: event.occurred_at,
             response_to: event.response_to,
             experience: event.experience,

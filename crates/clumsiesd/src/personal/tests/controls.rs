@@ -39,7 +39,13 @@ async fn correction_scope_revocation_and_revision_history_are_visible_both_ways(
     meaning.scope = "仅限这次讨论".into();
     let v = lib
         .db
-        .change(id, version, Change::Correct { meaning })
+        .change(
+            id,
+            version,
+            Change::Correct {
+                meaning: Box::new(meaning),
+            },
+        )
         .await
         .unwrap();
     assert!(matches!(

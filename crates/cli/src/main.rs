@@ -144,6 +144,9 @@ async fn run(command: Action) -> Result<Value> {
             offset,
             limit,
         }),
+        Action::Nodes { text, offset } => Command::Entities { text, offset },
+        Action::Node { id, offset } => Command::EntityMemories { id, offset },
+        Action::Identity => Command::ResolveIdentity(input::json()?),
         Action::Detail { id, offset } => Command::Detail { id, offset },
         Action::Source {
             event,
@@ -201,11 +204,15 @@ async fn run(command: Action) -> Result<Value> {
         Action::Recall {
             event,
             historical,
+            as_of,
+            known_at,
             quote,
             target,
         } => {
             let mut request = event.query()?;
             request.historical = historical;
+            request.as_of = as_of;
+            request.known_at = known_at;
             request.quote = quote;
             request.target = target;
             agent(HostCommand::Recall(request))

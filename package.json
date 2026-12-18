@@ -11,6 +11,7 @@
     "dev:server": "bun dev/server.ts",
     "build": "bun run --cwd apps/desktop build",
     "preview": "vitepress preview docs",
+    "preview:desktop": "python3 dev/preview-desktop.py",
     "dev:docs": "vitepress dev docs",
     "build:docs": "vitepress build docs",
     "desktop": "bun run --cwd apps/desktop desktop",
@@ -18,7 +19,10 @@
     "test": "bun run --cwd apps/desktop test",
     "check": "bun run --cwd apps/desktop check",
     "dev:ui": "bun run --cwd apps/desktop dev",
-    "verify:personal": "python3 dev/verify-personal.py"
+    "verify:personal": "python3 dev/verify-personal.py",
+    "verify:memory": "cargo test --release --locked -p clumsiesd --lib memory_quality -- --nocapture --test-threads=1",
+    "verify:systemone:full": "CLUMSIES_SYSTEMONE_EVAL=full cargo test --locked -p clumsiesd --lib systemone_feedback_evaluation -- --ignored --nocapture --test-threads=1",
+    "verify:systemone": "CLUMSIES_SYSTEMONE_EVAL=1 cargo test --locked -p clumsiesd --lib systemone_feedback_evaluation -- --ignored --nocapture --test-threads=1"
   },
   "devDependencies": {
     "minisearch": "^7.2.0",

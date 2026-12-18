@@ -28,9 +28,13 @@ pub(super) fn endpoint(raw: &str) -> Result<Url> {
     Ok(url)
 }
 pub(super) fn client(timeout: Duration) -> Result<Client> {
+    with_connect_timeout(timeout, Duration::from_secs(4))
+}
+
+pub(super) fn with_connect_timeout(timeout: Duration, connect: Duration) -> Result<Client> {
     Client::builder()
         .timeout(timeout)
-        .connect_timeout(timeout.min(Duration::from_secs(4)))
+        .connect_timeout(timeout.min(connect))
         .retry(reqwest::retry::never())
         .redirect(reqwest::redirect::Policy::none())
         .build()

@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { Host } from '../data/contracts'
@@ -42,49 +43,50 @@ export function Access({ values, busy, update }: SettingsProps) {
           >
             {active ? (
               <div className="row">
-                <button
-                  className="text"
+                <Button
+                  variant="link"
+                  size="link"
                   disabled={busy || connect.isPending}
                   onClick={() => change(host, true)}
                 >
                   重连
-                </button>
-                <button
-                  className="btn"
+                </Button>
+                <Button
+                  variant="outline"
                   disabled={busy || connect.isPending}
                   onClick={() => change(host, false)}
                 >
                   断开
-                </button>
+                </Button>
               </div>
             ) : (
-              <button
-                className="btn"
+              <Button
+                variant="outline"
                 disabled={busy || connect.isPending}
                 onClick={() => change(host, true)}
               >
                 接入
-              </button>
+              </Button>
             )}
           </Setting>
         )
       })}
       {other.map((host) => (
         <Setting key={host} label={host} description="已通过命令行授权">
-          <button
-            className="btn"
+          <Button
+            variant="outline"
             disabled={busy}
             onClick={() => update({ hosts: values.hosts.filter((v) => v !== host) })}
           >
             取消授权
-          </button>
+          </Button>
         </Setting>
       ))}
       {connect.data && (
         <p className="notice" role="status">
           {connect.data.connected
-            ? '接入配置已保存。确认授权并发送一条新消息后，可以在「经历」中查看这次对话。'
-            : '已断开连接。原有记忆和经历已保留。'}
+            ? '已保存接入设置。授权后发一条消息，即可在搜索框查找这段对话。'
+            : '已断开连接。原有记忆和对话已保留。'}
           <br />
           <small>
             配置文件 <code>{connect.data.file}</code>
@@ -110,7 +112,7 @@ export function Access({ values, busy, update }: SettingsProps) {
                 。应用将按「记忆权限」中的设置，分享你的提问、工具运行状态和最终回答，并接收相关记忆。如果已连接其他账号，将切换到当前账号。
               </>
             ) : (
-              <>这个应用将无法在这台电脑上读取或添加你的记忆。已经保存的记忆和经历会保留。</>
+              <>这个应用将无法在这台电脑上读取或添加你的记忆。已保存的记忆和对话会保留。</>
             )
           }
           busy={connect.isPending}

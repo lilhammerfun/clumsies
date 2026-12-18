@@ -44,7 +44,26 @@ pub enum Command {
     Configure(Settings),
     Sync,
     Rebuild,
+    GraphOverview,
+    GraphSearch(Query),
+    GraphNeighbors {
+        focus: super::library::GraphTarget,
+        #[serde(default)]
+        offset: u32,
+    },
     Query(Query),
+    Entities {
+        #[serde(default)]
+        text: String,
+        #[serde(default)]
+        offset: u32,
+    },
+    EntityMemories {
+        id: Id,
+        #[serde(default)]
+        offset: u32,
+    },
+    ResolveIdentity(IdentityEdit),
     Detail {
         id: Id,
         #[serde(default)]
@@ -81,6 +100,44 @@ pub enum Command {
     /// Human-initiated source import is independent of host grants.
     Import(Vec<ObservationInput>),
     Host(Box<HostCommand>),
+}
+
+/// The owner selects the exact statement versions being reassigned.
+/// Agent tools cannot directly join or split library objects.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdentityEdit {
+    pub from: Id,
+    pub action: IdentityAction,
+    pub statements: Vec<StatementVersion>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, tag = "op", rename_all = "snake_case")]
+pub enum IdentityAction {
+    Split,
+    Merge {
+        into: Id,
+    },
+    Rename {
+        name: String,
+        #[serde(default)]
+        kind: Option<String>,
+    },
+    Undo,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatementVersion {
+    pub id: Id,
+    pub version: Id,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct IdentityResult {
+    pub node: Id,
+    pub statements: Vec<StatementVersion>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

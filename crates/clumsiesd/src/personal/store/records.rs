@@ -87,6 +87,8 @@ struct Projection<'a> {
     occurred: Option<i64>,
     status: Option<&'static str>,
     explicit: bool,
+    descriptive: bool,
+    application: &'static str,
     only_here: bool,
     title: &'a str,
     topic: &'a str,
@@ -99,6 +101,8 @@ impl<'a> From<&'a Fact> for Projection<'a> {
             occurred: None,
             status: None,
             explicit: false,
+            descriptive: false,
+            application: "unbound",
             only_here: false,
             title: "",
             topic: "",
@@ -126,6 +130,19 @@ impl<'a> From<&'a Fact> for Projection<'a> {
                 f.title = &r.meaning.title;
                 f.topic = &r.meaning.topic;
                 f.explicit = r.origin.is_explicit();
+                if let Some(claim) = &r.meaning.claim {
+                    use clumsies_memory::world::ProjectScope;
+                    f.descriptive = !claim.is_instruction();
+                    f.application = match claim.application {
+                        ProjectScope::AllProjects => "all_projects",
+                        ProjectScope::Projects { .. } => "projects",
+                        ProjectScope::Unresolved { .. } => "unresolved",
+                        ProjectScope::Unspecified {
+                            observed_in: Some(_),
+                        } => "context",
+                        ProjectScope::Unspecified { observed_in: None } => "unbound",
+                    };
+                }
                 f.only_here = r.meaning.only_here;
                 f.status = Some(match r.validity {
                     Validity::Active => "active",
@@ -139,6 +156,18 @@ impl<'a> From<&'a Fact> for Projection<'a> {
         }
         f
     }
+}
+
+pub(super) fn project_scope(tx: &mut Connection, doc: &Document) -> Result<()> {
+    let fields = Projection::from(&doc.fact);
+    tx.exec(
+        "UPDATE records SET descriptive=$1,application=$2 WHERE id=$3",
+        &[
+            Value::Bool(fields.descriptive),
+            string(fields.application),
+            key(doc.id),
+        ],
+    )
 }
 
 fn save(conn: &mut Connection<'_>, doc: &Document, remote_base: Option<Id>) -> Result<()> {
@@ -181,15 +210,16 @@ fn save(conn: &mut Connection<'_>, doc: &Document, remote_base: Option<Id>) -> R
     const UPSERT: &str = "INSERT INTO records(
         id, kind, parent, version, base, dirty, changed, seq, deleted, session_key,
         actor, occurred, status, explicit_rule, title, topic, searchable,
-        content, compressed, digest, only_here)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+        content, compressed, digest, only_here,descriptive,application)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
       ON CONFLICT(id) DO UPDATE SET
         version=excluded.version, base=excluded.base, dirty=excluded.dirty,
         changed=excluded.changed, seq=excluded.seq, deleted=excluded.deleted,
         session_key=excluded.session_key, actor=excluded.actor, occurred=excluded.occurred,
         status=excluded.status, explicit_rule=excluded.explicit_rule, title=excluded.title,
         topic=excluded.topic, searchable=excluded.searchable, content=excluded.content,
-        compressed=excluded.compressed, digest=excluded.digest, only_here=excluded.only_here";
+        compressed=excluded.compressed, digest=excluded.digest, only_here=excluded.only_here,
+        descriptive=excluded.descriptive, application=excluded.application";
     conn.exec(
         UPSERT,
         &[
@@ -214,9 +244,14 @@ fn save(conn: &mut Connection<'_>, doc: &Document, remote_base: Option<Id>) -> R
             Value::Bool(compressed),
             Value::Binary(digest.to_vec()),
             Value::Bool(fields.only_here),
+            Value::Bool(fields.descriptive),
+            string(fields.application),
         ],
     )?;
     graph::replace(conn, &Node::from_document(doc))?;
+    super::entities::replace(conn, doc)?;
+    super::attention::replace(conn, doc)?;
+    super::timeline::replace(conn, doc)?;
     if matches!(
         doc.fact,
         Fact::Knowledge(_) | Fact::Episode(_) | Fact::Tombstone { .. }

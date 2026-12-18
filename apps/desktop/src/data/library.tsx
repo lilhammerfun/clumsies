@@ -46,22 +46,15 @@ export function Personal({
   )
 }
 
-export function usePreview(collection: 'portrait' | 'activity', limit: number) {
-  const { api } = useLibrary()
-  return useQuery({
-    queryKey: ['preview', collection, limit],
-    queryFn: () => api.request('query', { collection, limit }),
-  })
-}
-
-export function useCollection(collection: Collection, text: string) {
+export function useGraphSearch(text: string, collection: Collection, open: boolean) {
   const { api } = useLibrary()
   return useInfiniteQuery({
-    queryKey: ['collection', collection, text],
+    enabled: open,
+    queryKey: ['graph_search', collection, text],
     queryFn: ({ pageParam }) =>
-      api.request('query', { collection, text, offset: pageParam, limit: 40 }),
+      api.request('graph_search', { text, collection, offset: pageParam, limit: 20 }),
     initialPageParam: 0,
-    getNextPageParam: (page) => page.next,
+    getNextPageParam: (page) => page.results.next ?? page.names.next,
   })
 }
 

@@ -1,4 +1,5 @@
-import { Switch } from '@base-ui/react/switch'
+import { itemVariants } from '@/components/ui/item'
+import { Switch } from '@/components/ui/switch'
 import { useId, type ReactNode } from 'react'
 
 export function Setting({
@@ -7,14 +8,14 @@ export function Setting({
   children,
 }: {
   label: string
-  description: ReactNode
+  description?: ReactNode
   children: ReactNode
 }) {
   return (
-    <div className="setting">
+    <div className={itemVariants({ variant: 'record', className: 'setting' })}>
       <div>
         <strong>{label}</strong>
-        <small>{description}</small>
+        {description && <small>{description}</small>}
       </div>
       {children}
     </div>
@@ -29,28 +30,25 @@ export function Toggle({
   change,
 }: {
   label: string
-  description: ReactNode
+  description?: ReactNode
   checked: boolean
   disabled?: boolean
   change: (value: boolean) => void
 }) {
   const id = useId()
   return (
-    <div className="setting">
+    <div className={itemVariants({ variant: 'record', className: 'setting' })}>
       <div>
         <strong id={id}>{label}</strong>
         <small id={id + '-hint'}>{description}</small>
       </div>
-      <Switch.Root
+      <Switch
         aria-labelledby={id}
         aria-describedby={id + '-hint'}
         checked={checked}
         disabled={disabled}
         onCheckedChange={change}
-        className="switch"
-      >
-        <Switch.Thumb />
-      </Switch.Root>
+      />
     </div>
   )
 }

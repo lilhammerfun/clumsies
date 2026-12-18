@@ -229,7 +229,7 @@ class Device:
     def sync(self):
         wait_for("Pending changes did not drain", lambda: self.run("sync")["pending"] == 0)
 
-    def mcp(self, authorized):
+    def mcp(self, authorized, query=None):
         config = json.loads((ROOT / "packages/clumsies/mcp.json").read_text())
         srv = config["mcpServers"]["clumsies"]
         assert srv["command"] == "clumsies"
@@ -239,7 +239,7 @@ class Device:
             {"method": "notifications/initialized"},
             {"id": 2, "method": "tools/list"},
             {"id": 3, "method": "tools/call", "params": {"name": "memory_recall",
-                "arguments": {"session": "other", "query": QUERY, "request_id": "mcp-1"}}},
+                "arguments": query or {"session": "other", "query": QUERY, "request_id": "mcp-1"}}},
         ]
         # Wait for responses in sequence. A stdio transport may cancel in-flight
         # work when the client closes its input stream.
@@ -270,11 +270,14 @@ class Device:
                 "memory_recall", "memory_observe", "memory_adopt", "memory_learn"}
             response = results[3]
             if authorized:
-                assert not response.get("isError") and EXPECTED in str(response)
+                assert not response.get("isError"), response
+                if query is None:
+                    assert EXPECTED in str(response)
             else:
                 assert response["isError"] and EXPECTED not in str(response)
             proc.stdin.close()
             assert proc.wait(timeout=8) == 0
+            return response.get("structuredContent")
         finally:
             deadline.cancel()
             if proc.poll() is None:
@@ -374,6 +377,7 @@ def check_window(binary, root):
                 return False
             status = json.loads(response.stdout)
             assert status["library"] is None and status["server"] == env["CLUMSIES_SERVER_URL"]
+            assert status.get("memory_space") is True, "The bundled daemon lacks memory-space queries"
             return True
 
         try:
@@ -393,11 +397,13 @@ def check_window(binary, root):
 
 def check_offline(binary, root):
     device = Device(binary, root / "offline", f"http://127.0.0.1:{port()}")
-    assert device.run("status")["library"] is None
     try:
+        status = device.run("status")
+        assert status["library"] is None and status.get("memory_space") is True
         for _ in range(3):
             device.run("stop")
-            assert device.run("status")["library"] is None
+            status = device.run("status")
+            assert status["library"] is None and status.get("memory_space") is True
         device.run("list", error="signed_out")
         device.mcp(False)
         assert device.run("hook", "--host", "codex", data={
@@ -429,6 +435,7 @@ def check_hosts(device, library):
     context = device.run("hook", "--host", "codex", "--managed", library, data={
         "hook_event_name": "UserPromptSubmit", "session_id": "second",
         "prompt": QUERY, "turn_id": "q"})
+    assert isinstance(context, dict), "The first Codex hook returned no memory for the new session"
     assert EXPECTED in context["hookSpecificOutput"]["additionalContext"]
     check_direct_context(device, library, memory)
     device.mcp(True)
@@ -607,6 +614,108 @@ def check_feedback(device):
     print("PASS  Adoption and negative feedback increase the allowance once per answer (40/120/300)")
 
 
+def check_graph_identity(first, second):
+    """Check both device projections and the unmodified supporting messages."""
+    def say(index, text):
+        return first.event("observe", "maintainers", str(index), text, "--actor", "user")
+
+    def members(device, name):
+        return {n["id"] for n in device.run("nodes", name)["items"]}
+
+    def revisions(device, node):
+        return [{"id": item["id"], "version": item["version"]}
+                for item in device.run("node", node)["items"]]
+
+    def replicate(writer, reader):
+        writer.sync()
+        reader.sync()
+
+    left, right = "林然负责维护 Clumsies。", "林然还负责维护 Glimpse。"
+    a, b = say(1, left), say(2, right)
+    first_id, = members(first, "林然")
+    assert len(revisions(first, first_id)) == 2
+    replicate(first, second)
+    assert members(second, "林然") == {first_id}
+    correction = "等等，这两个林然不是同一个人。"
+    changed = say(3, correction)
+    assert changed["affected"] == b["affected"] and say(3, correction)["duplicate"]
+    other_id, = members(first, "林然") - {first_id}
+    replicate(first, second)
+    second.stop()
+
+    def verify_split(reader):
+        assert members(reader, "林然") == {first_id, other_id}
+        for node, receipt, original in ((first_id, a, left), (other_id, b, right)):
+            statement, = revisions(reader, node)
+            assert [statement["id"]] == receipt["affected"]
+            current = reader.document(statement["id"])["fact"]["data"]["current"]
+            assert current["evidence"][0]["observation"] == receipt["event"]
+            assert reader.run("source", receipt["event"])["text"] == original
+
+    verify_split(second)
+    assert second.run("source", changed["event"])["text"] == correction
+    merge = {"from": other_id, "action": {"op": "merge", "into": first_id},
+             "statements": revisions(second, other_id)}
+    joined = second.run("identity", data=merge)
+    assert joined["node"] == first_id
+    second.run("identity", data=merge, error="stale")
+    replicate(second, first)
+    assert members(first, "林然") == {first_id}
+    assert len(revisions(first, first_id)) == 2
+    undo = {"from": first_id, "action": {"op": "undo"}, "statements": joined["statements"]}
+    assert first.run("identity", data=undo)["node"] == other_id
+    replicate(first, second)
+    replicate(second, first)
+    first.stop()
+    for device in (first, second):
+        verify_split(device)
+    second.run("configure", data={"hosts": ["codex"]})
+    try:
+        for project, wanted, excluded in (("Clumsies", a, b), ("Glimpse", b, a)):
+            answer = second.event("recall", f"new-{project}", "q", f"谁负责维护 {project}？")
+            keys = {h["reference"]["id"] for h in answer["hits"]}
+            assert wanted["affected"][0] in keys and excluded["affected"][0] not in keys, answer
+    finally:
+        second.run("configure", data={"hosts": []})
+    print("PASS  Same-name split, versioned merge and undo, original messages and cross-device recall")
+
+    originals = [
+        "Juniper 使用 Capella。",
+        "Capella 是桌面框架。",
+        "Capella 的许可证是 MIT。",
+        "Capella 也叫 星桥。",
+    ]
+    sources = {}
+    for step, text in enumerate(originals, 4):
+        receipt = say(step, text)
+        statement, = receipt["affected"]
+        sources[statement] = (receipt["event"], text)
+    node, = members(first, "Capella")
+    replicate(first, second)
+    before = revisions(second, node)
+    assert {s["id"] for s in before} == set(sources)
+    renamed = second.run("identity", data={
+        "from": node, "action": {"op": "rename", "name": "Lyra", "kind": "framework"},
+        "statements": before,
+    })
+    assert renamed["node"] == node
+    replicate(second, first)
+    replicate(first, second)
+    first.stop()
+    second.stop()
+    for device in (first, second):
+        for label in ("Lyra", "Capella", "星桥"):
+            match, = device.run("nodes", label)["items"]
+            assert (match["id"], match["kind"], match["name"]) == (node, "framework", "Lyra")
+        assert {s["id"] for s in revisions(device, node)} == set(sources)
+        for statement, (event, text) in sources.items():
+            record = device.document(statement)["fact"]["data"]
+            assert record["current"]["evidence"][0]["observation"] == event
+            assert record["history"][0]["evidence"][0]["observation"] == event
+            assert device.run("source", event)["text"] == text
+    print("PASS  Stable identity, alias, type, property and relation sources after sync and restart")
+
+
 def check_cloud(first, second, mail, key, observation):
     first.sync()
     inbox, container = mail
@@ -619,12 +728,14 @@ def check_cloud(first, second, mail, key, observation):
     original = observation["event"]
     assert second.run("source", original)["availability"] == "not_on_device"
     assert not second.run("status")["library"]["settings"]["values"]["hosts"]
+    check_dated_import(first, second)
     first.run("configure", data={"sync_originals": True})
     second.run("configure", data={"sync_originals": True})
     first.sync()
     second.sync()
     assert second.run("source", original)["text"] == CREATE
     print("PASS  Two-device sync, device permissions and opt-in originals")
+    check_graph_identity(first, second)
 
     before = second.document(key)
     meaning = before["fact"]["data"]["current"]["meaning"]
@@ -692,6 +803,63 @@ def check_repetition(device):
     print("PASS  Independent experiences reinforce one scoped rule. Replay and inspection do not")
 
 
+def check_decision_service(device, inbox):
+    """Send two synthetic exchanges from a disposable, explicitly authorized library."""
+    for suffix in ("URL", "MODEL", "MODE", "API_KEY"):
+        name = f"CLUMSIES_SYSTEMONE_{suffix}"
+        if name in os.environ:
+            device.env[name] = os.environ[name]
+    email_login(device, inbox, "cpu-check@example.org")
+    status = device.run("status")
+    assert status["system_one"] and status["system_one_mode"] == "background"
+    assert not status["library"]["settings"]["values"]["external_analysis"]
+    assert not device.env.get("CLUMSIES_SYSTEMONE_API_KEY") or (
+        device.env["CLUMSIES_SYSTEMONE_API_KEY"] not in str(status))
+    device.run("configure", data={"hosts": ["codex"], "observe": True,
+                                 "keep_originals": True, "external_analysis": True})
+    for session, goal, previous, reply, emotion, response, allowance in [
+        ("explicit", "比较两个服务的升级方案，包括部署时间和维护成本",
+         "我先比较了升级耗时", "又漏了成本，真无语", "frustrated", "expand", 120),
+        ("implicit", "给老人安排当天行程", "上午参观博物馆，下午坐游船",
+         "还差中午的休息安排呀", "unknown", "normal", 40),
+    ]:
+        device.event("prompt", session, "goal", goal)
+        action = device.event("observe", session, "action", previous, "--actor", "assistant")
+        args = ("prompt", session, "feedback", reply, "--response-to", action["event"])
+        started = time.monotonic()
+        result = device.event(*args)
+        elapsed = time.monotonic() - started
+        receipt = result["observation"]
+        assert all(f["judge"] == "local" for f in receipt["feedback"])
+        if response == "expand":
+            assert receipt["feedback"]
+        assert receipt["response"] == response, receipt
+        record = result["recall"]["record"]
+        assert record["allowance"] == {"allowance_ms": allowance, "budget_ms": 300}, record
+
+        def reviewed():
+            events = device.run("detail", receipt["experience"])["observations"]["items"]
+            event = next(item["observation"] for item in events if item["id"] == receipt["event"])
+            if not any(f["judge"] == "system_one" and f["action"] == action["event"]
+                       and f["assessment"] == "rejected" and f["emotion"] == emotion
+                       for f in event["feedback"]):
+                return False
+            assert event.get("late_rejection", False) == (response == "normal")
+            return True
+
+        wait_for(f"No valid SystemOne review for {session}", reviewed, seconds=65)
+        duration = time.monotonic() - started
+        replay = device.event(*args)
+        assert replay["observation"]["duplicate"] and replay["observation"]["response"] == response
+        assert replay["recall"]["record"]["id"] == record["id"]
+        assert replay["recall"]["record"]["allowance"] == record["allowance"]
+        print(f"CPU   {session}: prompt {elapsed * 1000:.1f} ms, review visible {duration:.2f} s, "
+              f"allowance {allowance} ms, replayed once")
+    device.run("configure", data={"external_analysis": False})
+    assert not device.run("status")["library"]["settings"]["values"]["external_analysis"]
+    print("PASS  SystemOne background reviews preserve both recall decisions, grant revoked")
+
+
 def check_analysis_grant(device):
     # No conversation is sent. A fresh grant is required even when the
     # origin stays the same and only the recipient's API route changes.
@@ -717,6 +885,220 @@ def check_analysis_grant(device):
     print("PASS  Restart keeps approval only for the same analysis service and route")
 
 
+def check_knowledge(device):
+    """Drive the same prompt hooks through two checkouts and both agent hosts."""
+    library = device.run("status")["library"]["account"]["library"]
+    device.run("connect", "codex")
+    device.run("connect", "claude")
+
+    def checkout(folder, remote):
+        root = device.path / folder
+        (root / ".git").mkdir(parents=True)
+        (root / ".git" / "config").write_text(
+            '[remote "origin"]\n  url = ' + remote + '\n', encoding="utf-8")
+        (root / "src").mkdir()
+        return str(root / "src")
+
+    a = checkout("first-checkout", "https://fake:unshared@example.invalid/team/Orion.git")
+    same = checkout("renamed", "git@example.invalid:team/Orion.git")
+    b = checkout("second-checkout", "git@example.invalid:team/Dawn.git")
+    elsewhere = checkout("other-checkout", "git@example.invalid:elsewhere/Third.git")
+
+    def submit(host, key, cwd, prompt, session="projects"):
+        identity = "turn_id" if host == "codex" else "prompt_id"
+        result = device.run("hook", "--host", host, "--managed", library, data={
+            "hook_event_name": "UserPromptSubmit", "session_id": session,
+            "cwd": cwd, "prompt": prompt, identity: key})
+        if result is None:
+            return []
+        value = result["hookSpecificOutput"]["additionalContext"]
+        assert "unshared" not in value and "example.invalid" not in value and str(device.path) not in value
+        return json.loads(value.splitlines()[-1])["items"]
+
+    submit("codex", "teach-a", a, "以后在这个项目里比较方案，先给我表格。", "teach-a")
+    submit("claude", "teach-b", b, "以后在这个项目里比较方案，不要用表格。", "teach-b")
+    current = submit("claude", "read-a", same, QUERY)
+    left = next(h for h in current if EXPECTED in h.get("text", ""))
+    assert left["claim"]["application"]["projects"][0]["name"] == "Orion", left
+    right = submit("claude", "read-b", b, QUERY)
+    assert all(h["reference"]["id"] != left["reference"]["id"] for h in right), right
+    assert any("不用表格" in h.get("text", "") for h in right), right
+    unrelated = submit("claude", "other", elsewhere, QUERY)
+    assert not any("表格" in h.get("text", "") or h.get("reuse") for h in unrelated), unrelated
+    named = submit("codex", "named", b, "请比较 Orion 项目的两个实现方案")
+    assert any(h["reference"] == left["reference"] for h in named), named
+    assert all("不用表格" not in h.get("text", "") for h in named)
+    remembered = device.event("observe", "architecture", "facts", "王伟开发 Orion。Orion 的数据库是 HawDB。",
+                              "--actor", "user", "--project", "Dawn")
+    assert len(remembered["affected"]) == 2, remembered
+    answer = device.event("recall", "architecture-qa", "facts", "王伟开发的项目用了什么数据库？", "--project", "Dawn")
+    assert set(remembered["affected"]).issubset(h["reference"]["id"] for h in answer["hits"]), answer
+    assert any(h.get("via") and "HawDB" in h["text"] for h in answer["hits"]), answer
+    example = submit("codex", "example", b, "请比较两种数据库方案，拿 Orion 项目的数据库作例子。", "illustration")
+    assert any("HawDB" in h.get("text", "") for h in example), example
+    assert any("不用表格" in h.get("text", "") for h in example), example
+    assert all(h["reference"]["id"] != left["reference"]["id"] for h in example), example
+    detail = device.run("detail", remembered["affected"][0])
+    assert any(n["item"]["id"] == remembered["affected"][1] for n in detail["connections"])
+    assert detail["observations"]["items"][0]["observation"]["observed_in"]["name"] == "Dawn"
+    assert "unshared" not in str(detail)
+    print("PASS  Cross-host project identity, scoped prompt injection, named project and graph traversal")
+
+    database = next(h for h in answer["hits"] if h.get("via") and "HawDB" in h["text"])
+    old_id = database["reference"]["id"]
+    before = database["period"]["recorded_at"]
+    changed = device.event("observe", "architecture", "switch", "Orion 的数据库是 DuckDB。",
+                           "--actor", "user", "--project", "Dawn")
+    assert old_id in changed["affected"] and len(changed["affected"]) == 2, changed
+    end = device.document(old_id)["fact"]["data"]["history"][-1]["period"]["invalid_at"]
+    assert end > before
+
+    def at(key, instant, *extra):
+        result = device.event("recall", "timeline", key, "Orion 的数据库是什么？",
+                              "--project", "Dawn", "--as-of", str(instant), *extra)
+        found = [h for h in result["hits"] if h.get("claim", {}).get("predicate") == "database_is"]
+        assert len(found) == 1 and found[0]["historical"], result
+        return found[0]
+
+    earlier = at("before", end - 1)
+    assert "HawDB" in earlier["text"] and earlier["period"]["invalid_at"] == end
+    assert "DuckDB" in at("after", end)["text"]
+    known = at("known", end, "--known-at", str(before))
+    assert "HawDB" in known["text"] and known["period"]["invalid_at"] is None, known
+    assert known["sources"] == [remembered["event"]]
+    for request, expected in [
+        (dict(session="timeline-mcp", request_id="then", query="Orion 的数据库是什么？",
+              project="Dawn", as_of=end, known_at=before), "HawDB"),
+        (dict(session="timeline-mcp", request_id="path", query="王伟开发的项目用了什么数据库？",
+              project="Dawn", as_of=end, known_at=before), "HawDB"),
+        (dict(session="timeline-mcp", request_id="now", query="数据库是什么？",
+              project="Orion"), "DuckDB"),
+    ]:
+        response = device.mcp(True, request)
+        found = [h for h in response["hits"] if h.get("claim", {}).get("predicate") == "database_is"]
+        assert len(found) == 1 and expected in found[0]["text"], response
+        if request["request_id"] == "path":
+            assert found[0]["via"]["id"] == database["via"]["id"], response
+            assert found[0]["historical"], response
+    print("PASS  CLI and MCP project selection, as-of boundary and earlier evidence before a switch")
+
+    # Exhaust the budget deterministically. The previous prompt in this
+    # session mentioned HawDB and a local rule. Neither may be replayed.
+    prompt = "请比较两种数据库方案，拿 Orion 项目的数据库作例子。"
+    saved = device.run("status")["library"]["settings"]["values"]["budget_ms"]
+    device.run("configure", data={"budget_ms": 0})
+    try:
+        overdue = device.event("recall", "deadline", "check", prompt, "--project", "Dawn")
+        assert overdue["record"]["reason"] == "deadline" and not overdue["hits"], overdue
+        assert not overdue["record"]["offered"] and overdue["missing"], overdue
+        assert not submit("codex", "overdue", b, prompt, "illustration")
+    finally:
+        device.run("configure", data={"budget_ms": saved})
+    fresh = submit("codex", "fresh", b, prompt, "illustration")
+    assert any("DuckDB" in h.get("text", "") for h in fresh), fresh
+    assert any("不用表格" in h.get("text", "") for h in fresh), fresh
+    assert not any(h.get("reuse") or "HawDB" in h.get("text", "")
+                   or h["reference"]["id"] == left["reference"]["id"] for h in fresh), fresh
+    print("PASS  An expired lookup injects nothing and a fresh prompt rechecks the new facts")
+
+
+def check_dated_import(device, replica):
+    """An intervening replacement can arrive after two mentions of the same value."""
+    base = 1735689600000  # 2025-01-01 UTC, fixed regardless of the local time zone.
+    databases = {1: "SQLite", 2: "HawDB", 3: "SQLite"}
+    path = device.path / "dated-switch.jsonl"
+    lines = [
+        {"sessionId": "dated-facts", "type": "user", "uuid": f"switch-{n}",
+         "project_name": "Aurora", "timestamp": f"2025-01-01T00:00:0{n}Z",
+         "message": {"content": f"Aurora 的数据库是 {databases[n]}。"}}
+        for n in (1, 3, 2)
+    ]
+    path.write_text("\n".join(map(json.dumps, lines)), encoding="utf-8")
+    report = device.run("import", path)
+    assert report["imported"] == 3 and not report["invalid"], report
+    replay = device.run("import", path)
+    assert replay["duplicates"] == 3, replay
+    device.stop()
+
+    def verify_intervals(reader, session):
+        observations = []
+        for n, database in databases.items():
+            answer = reader.event("recall", session, str(n), "数据库是什么？",
+                                  "--project", "Aurora", "--as-of", str(base + 1000 * n))
+            hits = [h for h in answer["hits"] if h.get("claim", {}).get("predicate") == "database_is"]
+            assert len(hits) == 1 and database in hits[0]["text"], answer
+            hit = hits[0]
+            assert hit["period"]["valid_at"] == base + 1000 * n
+            assert hit["period"]["invalid_at"] == (base + 1000 * (n + 1) if n < 3 else None)
+            assert len(hit["sources"]) == 1
+            observations.append(hit["sources"][0])
+        assert len(set(observations)) == 3
+        return observations
+
+    local = verify_intervals(device, "switch-history")
+    print("PASS  Out-of-order JSONL import, duplicate replay and three effective periods after restart")
+    device.sync()
+    replica.sync()
+    replica.run("configure", data={"hosts": ["codex"]})
+    try:
+        remote = verify_intervals(replica, "replicated-history")
+        assert remote == local
+        for observation in remote:
+            assert replica.run("source", observation)["availability"] == "not_on_device"
+    finally:
+        replica.run("configure", data={"hosts": []})
+    print("PASS  The second device resolves the same three periods without any original transcripts")
+
+
+def measure_recall(device):
+    """Measure local search and a full CLI call separately, in an empty test account."""
+    device.run("configure", data={"hosts": ["codex"]})
+
+    def remember(key, text, project="星河"):
+        receipt = device.event("observe", f"input-{key}", "data", text,
+                               "--actor", "user", "--project", project)
+        return receipt["affected"]
+
+    facts = remember("intro", "王伟开发星河。星河的数据库是 HawDB。", "晨光")
+    table = remember("table", "以后在这个项目里比较方案，先给我表格。")
+    brief = remember("brief", "以后在这个项目里比较方案，不要用表格。", "晨光")
+    assert len(facts) == 2 and len(table) == len(brief) == 1
+    for i in range(20):
+        tools = "".join(f"星河使用 Toolkit{j}。" for j in range(6 * i, 6 * i + 6))
+        loaded = remember(i, tools)
+        assert len(loaded) == 6, loaded
+    cases = [
+        ("direct", "星河", "数据库是什么？", facts[1:]),
+        ("path", "晨光", "王伟开发的项目用了什么数据库？", facts),
+        ("local", "星河", "请比较两个方案", table),
+        ("example", "晨光", "比较两个方案，拿星河项目的数据库作例子。", brief + facts[1:]),
+    ]
+
+    def p95(values):
+        return sorted(values)[(len(values) * 95 - 1) // 100]
+
+    incomplete = []
+    for label, project, query, expected in cases:
+        local, wall = [], []
+        misses = deadlines = 0
+        for trial in range(30):
+            start = time.perf_counter()
+            answer = device.event("recall", label, str(trial), query, "--project", project)
+            wall.append(1000 * (time.perf_counter() - start))
+            record = answer["record"]
+            local.append(record["elapsed_us"] / 1000)
+            deadlines += record["reason"] == "deadline"
+            actual = {hit["reference"]["id"] for hit in answer["hits"]}
+            assert actual <= set(expected), (label, "unexpected memories", actual - set(expected))
+            misses += actual != set(expected)
+        print(f"RECALL  {label}: {len(wall) - misses}/{len(wall)} complete, {deadlines} deadlines, "
+              f"p95 search {p95(local):.2f} ms, p95 CLI {p95(wall):.2f} ms")
+        if misses:
+            incomplete.append((label, misses))
+    assert not incomplete, ("incomplete recall", incomplete)
+    print("PASS  Project and two-hop recall with 120 additional same-project facts")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Check signed-out desktop integration only")
@@ -725,11 +1107,20 @@ def main():
     parser.add_argument("--bin-dir", type=Path, help="Test already packaged CLI and daemon")
     parser.add_argument("--window", action="store_true", help="Open the bundled desktop in a disposable profile")
     parser.add_argument("--oidc", action="store_true", help="Also start the disposable OpenID Connect provider")
+    parser.add_argument("--systemone", action="store_true",
+                        help="Send two synthetic exchanges through a configured background SystemOne service")
+    parser.add_argument("--measure-recall", action="store_true",
+                        help="Measure and check 120 CLI lookups in a separate temporary account")
     args = parser.parse_args()
     if args.window and not args.bin_dir:
         parser.error("--window requires --bin-dir with the packaged executables")
+    if args.offline and args.measure_recall:
+        parser.error("--measure-recall requires the disposable account service")
     if args.offline and args.oidc:
         parser.error("--oidc requires the cloud tests")
+    if args.systemone and (args.offline or not os.environ.get("CLUMSIES_SYSTEMONE_URL")
+                          or os.environ.get("CLUMSIES_SYSTEMONE_MODE") != "background"):
+        parser.error("--systemone requires the account tests, CLUMSIES_SYSTEMONE_URL and background mode")
     if not args.skip_build and not args.bin_dir:
         packages = ["-p", "clumsies", "-p", "clumsiesd"]
         if not args.offline:
@@ -768,6 +1159,20 @@ def main():
                 check_cloud(first, second, (inbox, container), memory, event)
                 check_repetition(first)
                 check_analysis_grant(first)
+                check_knowledge(first)
+                if args.systemone:
+                    review = Device(binary, root / "decisions", url)
+                    try:
+                        check_decision_service(review, inbox)
+                    finally:
+                        review.stop()
+                if args.measure_recall:
+                    sample = Device(binary, root / "measurement", url)
+                    try:
+                        email_login(sample, inbox, "measurement@example.org")
+                        measure_recall(sample)
+                    finally:
+                        sample.stop()
             finally:
                 for device in (first, second):
                     device.env["CLUMSIES_NO_AUTOSTART"] = "1"

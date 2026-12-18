@@ -9,6 +9,7 @@ export type Action =
 interface Props {
   action: Action
   document: Detail['document']
+  projects?: Detail['projects']
   close: () => void
   saved: (s: string) => void
   removed: (s: string) => void
@@ -39,7 +40,7 @@ function summary(result: Assessment) {
   )
 }
 
-export function Manage({ action, document: doc, close, saved, removed }: Props) {
+export function Manage({ action, document: doc, projects, close, saved, removed }: Props) {
   const { api, library, refresh } = useLibrary()
   // Use the reviewed version so a concurrent edit from another device makes
   // the confirmation stale instead of silently changing the newer record.
@@ -75,7 +76,9 @@ export function Manage({ action, document: doc, close, saved, removed }: Props) 
           await api.request('change', { ...identity, change: { operation: action } })
           return {
             notice:
-              action === 'revoke' ? '已撤销。你可以在「记忆 → 已撤销」中恢复。' : '已恢复使用。',
+              action === 'revoke'
+                ? '已撤销。你可以在「筛选记忆 → 已撤销」中恢复。'
+                : '已恢复使用。',
           }
         case 'protect':
           await api.request('protect', { ...identity, enabled: !protectedItem })
@@ -85,7 +88,7 @@ export function Manage({ action, document: doc, close, saved, removed }: Props) 
           return {
             notice: count
               ? '已删除 ' + count + ' 条原文，摘要已保留。'
-              : '这段经历没有可删除的原文。',
+              : '这段对话没有可删除的原文。',
           }
         }
         case 'capacity': {
@@ -94,7 +97,7 @@ export function Manage({ action, document: doc, close, saved, removed }: Props) 
         }
         case 'delete':
           await api.request('delete', identity)
-          return { notice: (knowledge ? '记忆' : '经历') + '已删除。' + sync, removed: true }
+          return { notice: (knowledge ? '记忆' : '对话') + '已删除。' + sync, removed: true }
       }
     },
     onSuccess: async (result) => {
@@ -107,6 +110,7 @@ export function Manage({ action, document: doc, close, saved, removed }: Props) 
   if (action === 'edit' && doc.fact.kind === 'knowledge')
     return (
       <Edit
+        projects={projects}
         initial={doc.fact.data.current.meaning}
         {...common}
         close={close}
@@ -121,9 +125,9 @@ export function Manage({ action, document: doc, close, saved, removed }: Props) 
       '只限这次',
     ],
     revoke: [
-      '撤销这条要求？',
-      'Clumsies 会停止推荐这条要求。对话和更正记录会保留，你可以随时恢复。',
-      '撤销要求',
+      '撤销这条记忆？',
+      'Clumsies 将停止提供这条记忆。对话和更正记录会保留，你可以随时恢复。',
+      '撤销记忆',
     ],
     resume: [
       '恢复使用这条记忆？',
@@ -136,24 +140,24 @@ export function Manage({ action, document: doc, close, saved, removed }: Props) 
           '取消后，这条记录将遵循自动清理设置。你明确提出的长期要求仍会保留。',
           '取消保护',
         ]
-      : ['保护这条' + (knowledge ? '记忆' : '经历') + '？', '自动清理时将保留这条记录。', '保护'],
+      : ['保护这' + (knowledge ? '条记忆' : '段对话') + '？', '自动清理时将保留这条记录。', '保护'],
     delete: knowledge
       ? ['删除这条记忆？', '这条记忆的所有版本都会永久删除。相关对话会保留。' + sync, '删除记忆']
       : [
-          '删除这段经历？',
-          '这段经历的原文、摘要和检索记录都会永久删除。Clumsies 会根据其他对话重新判断相关记忆是否仍然适用。' +
+          '删除这段对话？',
+          '这段对话的原文、摘要和检索记录都会永久删除。Clumsies 会根据其他对话重新判断相关记忆是否仍然适用。' +
             sync,
-          '删除经历',
+          '删除对话',
         ],
     release: [
-      '只删除这段经历的原文？',
+      '只删除这段对话的原文？',
       '摘要和相关记忆会保留。原文删除后无法恢复，也不能再逐字引用。' + sync,
       '删除原文',
     ],
     capacity: [
       '检查能否找回？',
       'Clumsies 会在你设置的时间内尝试找回' +
-        (knowledge ? '这条记忆' : '经历摘要') +
+        (knowledge ? '这条记忆' : '对话摘要') +
         '。这次检查不会删除任何内容。',
       '开始检查',
     ],

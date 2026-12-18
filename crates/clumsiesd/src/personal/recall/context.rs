@@ -4,7 +4,10 @@ use super::{
     Error, Result,
     store::{self, Connection},
 };
-use crate::personal::{now, observation};
+use crate::personal::{
+    now, observation,
+    world::{Catalog, Focus},
+};
 use clumsies_memory::{
     Id, RuleError,
     experience::{Actor, ObservationInput, Source, episode_id},
@@ -19,6 +22,7 @@ use store::{Fields, Statements, key, optional};
 #[derive(Clone)]
 pub(super) struct Context {
     pub record: Record,
+    pub focus: Focus,
     pub prior: Option<Record>,
     pub goal: String,
     pub cues: String,
@@ -86,6 +90,7 @@ pub(super) fn resolve(conn: &mut Connection, req: &Request, budget: Budget) -> R
         Some(store::get(conn, action)?)
     } else if user.is_none() {
         let input = ObservationInput {
+            project: None,
             source: src.clone(),
             actor: Actor::User,
             text: String::new(),
@@ -112,7 +117,7 @@ pub(super) fn resolve(conn: &mut Connection, req: &Request, budget: Budget) -> R
     let parts = user
         .map(|o| o.feedback.clone())
         .unwrap_or_else(|| feedback::classify(&req.query, action_id));
-    let mut mode = feedback::response(&parts, action_id);
+    let mut mode = user.map_or_else(|| feedback::response(&parts, action_id), |o| o.response());
     let follows = reference.is_some() || parts.iter().any(|f| f.action.is_some());
     let action = action_id.filter(|_| follows);
     if follows && let Some(a) = preceding {
@@ -183,6 +188,30 @@ pub(super) fn resolve(conn: &mut Connection, req: &Request, budget: Budget) -> R
             cues.push_str(&action);
         }
     }
+    let place = req
+        .project
+        .as_ref()
+        .or_else(|| user.and_then(|o| o.observed_in.as_ref()))
+        .or_else(|| {
+            preceding
+                .filter(|_| follows)
+                .and_then(|o| o.observed_in.as_ref())
+        });
+    let catalog = Catalog::load(conn, &goal, place)?;
+    let mut focus = catalog.focus(&req.query, place);
+    if follows
+        && !focus.explicit
+        && !focus.indirect
+        && !focus.ambiguous
+        && focus.mentioned.is_empty()
+        && focus.illustrations.is_empty()
+        && let Some(earlier) = previous_goal.as_ref()
+    {
+        let prior_focus = catalog.focus(earlier, place);
+        if prior_focus.explicit {
+            focus = prior_focus;
+        }
+    }
     let allowance = budget.plan(mode, prior.as_ref().map(|p| p.allowance.allowance_ms));
     let record = Record {
         id,
@@ -203,6 +232,7 @@ pub(super) fn resolve(conn: &mut Connection, req: &Request, budget: Budget) -> R
     };
     Ok(Start::Fresh(Box::new(Context {
         record,
+        focus,
         prior,
         goal,
         cues,

@@ -1,6 +1,9 @@
 {
   "identifier": "main",
-  "description": "The main window uses application commands only. Files and sign-in URLs are chosen by native code.",
+  "description": "Drag or double-click the main title bar. Native code manages files and sign-in URLs.",
   "windows": ["main"],
-  "permissions": []
+  "permissions": [
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize"
+  ]
 }

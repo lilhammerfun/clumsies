@@ -12,10 +12,10 @@ use clumsies_memory::{
     Id,
     experience::{Actor, ObservationInput, episode_id, original_id},
     feedback::{self, Assessment},
-    record::Fact,
+    record::{Document, Fact},
     text,
 };
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 impl Services {
     pub async fn observe(
@@ -36,6 +36,9 @@ impl Services {
                     Assessment::Stop | Assessment::Correction | Assessment::ExecutionError
                 )
             }) {
+            if self.background_judge() {
+                return db.observe_with_review(input, access, None, true).await;
+            }
             // A transport fault must not prevent local observation.
             match tokio::time::timeout(timeout, self.classify(db, &input, access)).await {
                 Ok(Ok(value)) => value,
@@ -61,26 +64,28 @@ impl Services {
             return Ok(None);
         };
         let event = input.clone();
-        let Some(source) = db.read(move |tx| context(tx, &event, access)).await? else {
+        let Some(source) = db
+            .read(move |tx| context(tx, &event, access))
+            .await?
+            .map(Arc::new)
+        else {
             return Ok(None);
         };
         endpoint
-            .judge(&Exchange {
-                settings: source.settings,
-                action: source.action,
-                version: source.version,
-                goal: &source.goal,
-                previous: &source.previous,
-                outcome: source.outcome.as_deref(),
-                expectation: source.expectation.as_deref(),
-                reply: &input.text,
+            .judge_while(&source.exchange(&input.text), || {
+                let expected = source.clone();
+                let event = input.clone();
+                db.read(move |tx| {
+                    Ok(context(tx, &event, access)?.as_ref() == Some(expected.as_ref()))
+                })
             })
             .await
             .map(Some)
     }
 }
 
-struct Context {
+#[derive(PartialEq, Eq)]
+pub(super) struct Context {
     settings: Id,
     action: Id,
     version: Id,
@@ -88,6 +93,21 @@ struct Context {
     previous: String,
     outcome: Option<String>,
     expectation: Option<String>,
+}
+
+impl Context {
+    pub(super) fn exchange<'a>(&'a self, reply: &'a str) -> Exchange<'a> {
+        Exchange {
+            settings: self.settings,
+            action: self.action,
+            version: self.version,
+            goal: &self.goal,
+            previous: &self.previous,
+            outcome: self.outcome.as_deref(),
+            expectation: self.expectation.as_deref(),
+            reply,
+        }
+    }
 }
 
 fn context(
@@ -107,10 +127,29 @@ fn context(
     let Some(action) = observation::previous(tx, input, now())? else {
         return Ok(None);
     };
+    action_context(
+        tx,
+        settings.version,
+        action,
+        &input.source.host,
+        input.occurred_at.unwrap_or_else(now),
+    )
+}
+
+pub(super) fn action_context(
+    tx: &mut Connection,
+    settings: Id,
+    action: Document,
+    host: &str,
+    cutoff: clumsies_memory::Timestamp,
+) -> Result<Option<Context>> {
     let Fact::Observation(o) = action.fact else {
         return Ok(None);
     };
-    if !o.actor.is_action() || o.source.host != input.source.host {
+    if !o.actor.is_action()
+        || o.source.host != host
+        || o.coverage != clumsies_memory::experience::Coverage::Full
+    {
         return Ok(None);
     }
     let Fact::Episode(episode) = store::get(tx, episode_id(o.experience))?.fact else {
@@ -130,10 +169,7 @@ fn context(
          WHERE parent=$1 AND kind='observation' AND deleted=false
          AND actor IN ('expectation','result') AND occurred<=$2
          ORDER BY occurred DESC,seq DESC LIMIT 8",
-        &[
-            key(o.experience),
-            hawdb::Value::Int(input.occurred_at.unwrap_or_else(now)),
-        ],
+        &[key(o.experience), hawdb::Value::Int(cutoff)],
     )?;
     for row in rows {
         let observed = row.int("occurred")?;
@@ -149,7 +185,7 @@ fn context(
         }
     }
     Ok(Some(Context {
-        settings: settings.version,
+        settings,
         action: action.id,
         version: action.version,
         goal: episode.goal,

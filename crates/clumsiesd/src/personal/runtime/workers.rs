@@ -10,6 +10,9 @@ impl Active {
         workers.spawn(profile.clone().maintain_models());
         workers.spawn(profile.clone().maintain_cloud());
         workers.spawn(profile.clone().maintain_capacity());
+        if services.background_judge() {
+            workers.spawn(profile.clone().review_feedback(services.clone()));
+        }
         if services.extractor.is_some() {
             workers.spawn(profile.clone().analyze(services));
         }
@@ -86,9 +89,25 @@ impl Profile {
         }
     }
 
+    async fn review_feedback(self: Arc<Self>, services: Services) {
+        while let Some(job) = self.db.reviews.next().await {
+            if self.expired() {
+                break;
+            }
+            match services.review(&self.db, job).await {
+                Ok(true) => {
+                    self.changed.notify_one();
+                    self.index_pending.notify_one();
+                }
+                Ok(false) => {}
+                Err(error) => tracing::debug!(code=%error.problem().code, "kept local feedback"),
+            }
+        }
+    }
+
     async fn analyze(self: Arc<Self>, services: Services) {
         while !self.expired() {
-            match services.extract_next(&self.db).await {
+            match services.extract_next(&self.db, Some(&self.index)).await {
                 Ok(true) => {
                     self.changed.notify_one();
                     self.index_pending.notify_one();

@@ -88,6 +88,17 @@ fn invalid_input(field: &str) -> &'static str {
         "meaning or limits" => {
             "请检查记忆内容、画像标题、适用范围、主题和给智能体的建议是否为空或过长。"
         }
+        "ambiguous project" => "有多个同名项目。请选择带有仓库标识的项目，再保存更正。",
+        "identity binding" => "无法核对这次变更的依据。请重新打开节点详情。",
+        "project identity" | "entity or aliases" | "project participants" => {
+            "请核对项目名称和实体名称。项目名称不能包含目录、网址或账号。"
+        }
+        "unresolved reference" => "请先选择适用项目，或明确标为未指定。",
+        "identity selection" => {
+            "请核对所选节点的有效记录。一次最多可处理 512 条，每条只能选择一次。"
+        }
+        "identity target" => "请重新选择要更正的节点，合并时需选择两个不同的节点。",
+        "ambiguous participant" => "无法确定所指的对象。请先核对同名节点和对应的原话。",
         "conditions or exceptions" => {
             "请检查匹配词、例外和理由。每个词不能超过 256 字节，理由不能超过 4096 字节。"
         }

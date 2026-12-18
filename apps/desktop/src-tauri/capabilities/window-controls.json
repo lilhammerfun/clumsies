@@ -1,0 +1,13 @@
+{
+  "identifier": "window-controls",
+  "description": "Window buttons for desktops without macOS title bar overlay support.",
+  "platforms": ["windows", "linux"],
+  "windows": ["main"],
+  "permissions": [
+    "core:window:allow-set-decorations",
+    "core:window:allow-is-maximized",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close"
+  ]
+}

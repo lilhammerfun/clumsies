@@ -7,6 +7,7 @@ use clumsies_memory::{
 
 fn input() -> ObservationInput {
     ObservationInput {
+        project: None,
         source: Source {
             host: "test".into(),
             session: "s".into(),

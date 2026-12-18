@@ -23,6 +23,31 @@ use clumsies_memory::{
 use std::time::{Duration, Instant};
 
 impl Store {
+    /// Read-only counterfactual. Preserve the rejection's goal and all
+    /// search cues but run the normal policy, without recording an offer.
+    #[cfg(test)]
+    pub(super) async fn normal_control(&self, index: &Index, req: Request) -> Result<Outcome> {
+        let prefs = self.settings().await?.values;
+        let input = req.clone();
+        let budget = prefs.budget_ms;
+        let started = Instant::now();
+        let context::Start::Fresh(mut ctx) = self
+            .read(move |conn| context::resolve(conn, &input, budget))
+            .await?
+        else {
+            return Err(RuleError::InvalidTransition.into());
+        };
+        if ctx.record.response != Response::Expand {
+            return Err(RuleError::InvalidTransition.into());
+        }
+        ctx.record.response = Response::Normal;
+        ctx.record.allowance = budget.plan(Response::Normal, None);
+        let (outcome, _) = run::Run::new(*ctx, req, prefs, started)
+            .execute(self, index)
+            .await?;
+        Ok(outcome)
+    }
+
     pub async fn recall(
         &self,
         index: &Index,
@@ -83,7 +108,22 @@ impl Store {
                     }
                     let mut hits = Vec::new();
                     let mut missing = Vec::new();
+                    let event = clumsies_memory::experience::Source {
+                        host: source.host.clone(),
+                        session: source.session.clone(),
+                        event: source.request_id.clone(),
+                    };
+                    let observed = match store::fetch(conn, event.id())?.map(|d| d.fact) {
+                        Some(clumsies_memory::record::Fact::Observation(o)) => o.observed_in,
+                        _ => None,
+                    };
+                    let place = source.project.as_ref().or(observed.as_ref());
+                    let mut focus = super::world::Catalog::load(conn, &source.query, place)?
+                        .focus(&source.query, place);
                     let scope = verify::Scope {
+                        focus: Some(&focus),
+                        as_of: source.as_of,
+                        known_at: source.known_at,
                         goal: &source.query,
                         experience: record.experience,
                         history: source.wants_history(),
@@ -97,6 +137,33 @@ impl Store {
                         if let Some(hit) = verify::replay(conn, &scope, *reference)? {
                             hits.push(hit);
                         }
+                    }
+                    if focus.indirect
+                        && hits.len() < record.offered.len()
+                        && (!source.wants_history() || source.has_snapshot())
+                    {
+                        selection::follow(conn, &mut focus, &hits, end)?;
+                        let scope = verify::Scope {
+                            focus: Some(&focus),
+                            as_of: source.as_of,
+                            known_at: source.known_at,
+                            goal: &source.query,
+                            experience: record.experience,
+                            history: source.wants_history(),
+                            quotes,
+                            target: source.target,
+                        };
+                        for reference in &record.offered {
+                            if Instant::now() >= end {
+                                break;
+                            }
+                            if !hits.iter().any(|h| h.reference == *reference)
+                                && let Some(hit) = verify::replay(conn, &scope, *reference)?
+                            {
+                                hits.push(hit);
+                            }
+                        }
+                        hits.sort_by_key(|h| record.offered.iter().position(|v| v == &h.reference));
                     }
                     if hits.len() < record.offered.len() {
                         missing.push("部分内容已变更或在本机不可用。".to_owned());

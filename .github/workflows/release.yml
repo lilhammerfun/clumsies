@@ -1,325 +1,112 @@
-name: Release
+name: Desktop packages
 
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      distribution:
-        description: Preview DMG, notarized app, or initialize missing update feeds
-        type: choice
-        options: [preview, notarized, update-feeds]
-        default: preview
-        required: true
-      ref:
-        description: Source ref (preview must match selected workflow ref; notarized must be main tip)
-        required: true
-        default: main
 
 permissions:
   contents: read
 
 concurrency:
-  group: macos-release
+  group: desktop-packages-${{ github.ref }}
   cancel-in-progress: false
 
-env:
-  # Never decrease this offset: Sparkle compares build versions across channels.
-  CLUMSIES_BUILD_NUMBER_OFFSET: '2'
-
 jobs:
-  update-feeds:
-    if: github.event_name == 'workflow_dispatch' && inputs.distribution == 'update-feeds'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            bundle: dmg
+          - os: windows-2025
+            bundle: nsis
+          - os: ubuntu-24.04
+            bundle: deb
+          - os: ubuntu-24.04-arm
+            bundle: deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-      - name: Initialize and verify update feeds
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: sh apps/macos/Scripts/ensure-update-feeds.sh
-
-  macos-adhoc:
-    if: github.event_name == 'push' || inputs.distribution == 'preview'
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          fetch-depth: 0
-
-      - name: Set macOS build number
-        run: echo "CLUMSIES_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + CLUMSIES_BUILD_NUMBER_OFFSET))" >> "$GITHUB_ENV"
-
-      - name: Verify source and tagged version
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      - uses: ./.github/actions/desktop
+      - name: Verify the distribution version
+        shell: bash
         run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            git fetch --depth=1 --no-tags origin "$DEFAULT_BRANCH"
-            test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
-            VERSION=$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' apps/macos/project.yml)
-            test "$GITHUB_REF_NAME" = "v$VERSION"
-            test -s "docs/releases/$GITHUB_REF_NAME.md"
-          fi
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Build and verify ad-hoc DMG
+          version=$(bun -p "require('./apps/desktop/src-tauri/tauri.conf.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+          for source in crates/cli crates/clumsiesd apps/desktop/src-tauri; do
+            grep -Fx "version = \"$version\"" "$source/Cargo.toml"
+          done
+      - run: bun run check
+      - run: bun run test
+      - run: cargo test --locked -p clumsies-memory -p clumsies-bridge
+      - name: Build preview or Windows and Linux packages
+        if: runner.os != 'macOS' || github.event_name != 'push'
+        run: bun run bundle --bundles ${{ matrix.bundle }}
+      - name: Sign and notarize tagged macOS builds
+        if: runner.os == 'macOS' && github.event_name == 'push'
         env:
-          CLUMSIES_AGENT_RUNTIME_BUILD_ID: adhoc-${{ github.sha }}
-          DISTRIBUTION: ${{ github.event_name == 'push' && 'release' || 'preview' }}
-        run: sh apps/macos/Scripts/archive-adhoc.sh "$DISTRIBUTION"
-
-      - name: Exercise bundled daemon over XPC and MCP
-        env:
-          CLUMSIES_TEST_PACKAGED_DAEMON: ${{ github.workspace }}/build/macos-adhoc-derived/Build/Products/Debug/Clumsies.app/Contents/Resources/clumsiesd
-          CARGO_PROFILE_DEV_DEBUG: '0'
-        run: cargo test --locked -p clumsiesd --test agent_runtime_xpc_e2e -- --nocapture
-
-      - name: Sign the in-app update
-        env:
-          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          CLUMSIES_MACOS_DERIVED_DATA: ${{ github.workspace }}/build/macos-adhoc-derived
-          CLUMSIES_MACOS_OUTPUT_DIR: ${{ github.workspace }}/dist/macos
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
-            if [ "$GITHUB_EVENT_NAME" = push ]; then
-              echo "::error::SPARKLE_PRIVATE_KEY is required for a tagged release."
-              exit 1
-            fi
-            echo "::warning::SPARKLE_PRIVATE_KEY is not configured. Publishing the DMG without changing the in-app update feed."
-            exit 0
+          for key in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            test -n "${!key}" || { echo "Missing $key"; exit 1; }
+          done
+          if [[ -z "$APPLE_SIGNING_IDENTITY" ]]; then
+            export APPLE_SIGNING_IDENTITY="Developer ID Application"
           fi
-          NATIVE_VERSION=$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' apps/macos/project.yml)
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            sh apps/macos/Scripts/generate-appcast.sh "$GITHUB_REF_NAME" \
-              "dist/macos/Clumsies-$NATIVE_VERSION-macos-arm64.dmg"
-          else
-            sh apps/macos/Scripts/generate-appcast.sh "macos-preview-$GITHUB_RUN_NUMBER" \
-              "dist/macos/Clumsies-$NATIVE_VERSION-preview.$CLUMSIES_BUILD_NUMBER-macos-arm64.dmg"
-          fi
-
+          bun run bundle --bundles dmg
+          codesign --verify --deep --strict target/release/bundle/macos/Clumsies.app
+          xcrun stapler validate target/release/bundle/macos/Clumsies.app
+      - name: Verify the packaged macOS application
+        if: runner.os == 'macOS'
+        run: python3 dev/verify-personal.py --offline --window --bin-dir target/release/bundle/macos/Clumsies.app/Contents/MacOS
+      - name: Verify the extracted Windows application
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $package = Get-Item target/release/bundle/nsis/*.exe
+          $destination = Join-Path $env:RUNNER_TEMP 'Clumsies package'
+          7z x $package.FullName "-o$destination" -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python dev/verify-personal.py --offline --window --bin-dir "$destination"
+      - name: Verify the extracted Linux application
+        if: runner.os == 'Linux'
+        run: |
+          dpkg-deb --extract target/release/bundle/deb/*.deb "$RUNNER_TEMP/Clumsies package"
+          xvfb-run -a python3 dev/verify-personal.py --offline --window --bin-dir "$RUNNER_TEMP/Clumsies package/usr/bin"
       - uses: actions/upload-artifact@v4
         with:
-          name: clumsies-macos-adhoc
-          path: |
-            dist/macos/*.dmg
-            dist/macos/*.sha256
-            dist/macos/*appcast.xml
+          name: Clumsies-${{ matrix.os }}
           if-no-files-found: error
+          path: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/deb/*.deb
 
-  cli:
-    if: github.event_name == 'push' || inputs.distribution == 'preview'
-    uses: ./.github/workflows/cli.yml
-
-  publish-preview:
-    if: github.event_name == 'workflow_dispatch'
-    needs: [macos-adhoc]
-    runs-on: ubuntu-latest
+  draft:
+    needs: package
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: clumsies-macos-adhoc
-          path: dist/macos
-
-      - name: Publish downloadable preview
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          TAG="macos-preview-$GITHUB_RUN_NUMBER"
-          cat > "$RUNNER_TEMP/preview-notes.md" <<EOF
-          ## Install
-
-          Download the DMG below, open it, and drag Clumsies.app into Applications.
-          macOS 14 or later on Apple Silicon (M1 or newer). No build tools required.
-
-          The App connects to https://app.clumsies.ai by default. Signing in requires
-          access to an organization.
-
-          This preview is ad-hoc signed and **not notarized by Apple**. After first trying
-          to open it, use System Settings → Privacy & Security → Open Anyway only if you
-          trust this download. Managed Macs may restrict this exception.
-
-          Updates: use Settings → General → Check for Updates. Update appears beside your account when a new update is available.
-          Signed updates download and install inside the App; choose Install and Relaunch when ready.
-          Only releases with a signed preview-appcast.xml are offered as in-app updates.
-          Other releases remain available for manual DMG installation.
-          Existing installations using the old update feed need this DMG installed once.
-          Accounts, Memory, and settings remain in your user data directory.
-
-          Source: $GITHUB_SHA
-          Build: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          Configuration: Debug, regular Clumsies app identity; includes the bundled daemon.
-          EOF
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease \
-              --title "Clumsies macOS Preview $GITHUB_RUN_NUMBER" \
-              --notes-file "$RUNNER_TEMP/preview-notes.md"
-          gh release upload "$TAG" dist/macos/* --clobber
-          gh release edit "$TAG" --draft=false --prerelease --latest=false
-
-          sh apps/macos/Scripts/ensure-update-feeds.sh
-          if [ -f dist/macos/preview-appcast.xml ]; then
-            gh release upload macos-updates dist/macos/preview-appcast.xml --clobber
-          fi
-
-  macos-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.distribution == 'notarized'
-    environment: macos-signing
-    runs-on: macos-26
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
-          fetch-depth: 0
-
-      - name: Set macOS build number
-        run: echo "CLUMSIES_BUILD_NUMBER=$((GITHUB_RUN_NUMBER + CLUMSIES_BUILD_NUMBER_OFFSET))" >> "$GITHUB_ENV"
-
-      - name: Verify release source is the default branch tip
-        env:
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          git fetch --depth=1 --no-tags origin "$DEFAULT_BRANCH"
-          test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)" || {
-            echo "Release source must be the current default branch tip." >&2
-            exit 1
-          }
-          test -x apps/macos/Scripts/verify-release-signature.sh || {
-            echo "Release source is missing the signed release gate." >&2
-            exit 1
-          }
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - name: Install XcodeGen
-        run: |
-          brew update
-          brew install xcodegen
-
-      - name: Validate release credentials
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          for name in \
-            APPLE_CERTIFICATE \
-            APPLE_CERTIFICATE_PASSWORD \
-            APPLE_ID \
-            APPLE_PASSWORD \
-            APPLE_TEAM_ID \
-            KEYCHAIN_PASSWORD
-          do
-            test -n "${!name}" || { echo "Missing release secret: $name"; exit 1; }
-          done
-
-      - name: Import Apple Developer ID certificate
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
-        run: |
-          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > certificate.p12
-          security create-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" build.keychain
-          security set-keychain-settings -t 3600 -u build.keychain
-          security import certificate.p12 \
-            -k build.keychain \
-            -P "$APPLE_CERTIFICATE_PASSWORD" \
-            -T /usr/bin/codesign
-          security set-key-partition-list \
-            -S apple-tool:,apple:,codesign: \
-            -s \
-            -k "$KEYCHAIN_PASSWORD" \
-            build.keychain
-
-          CERT_INFO=$(security find-identity -v -p codesigning build.keychain | grep "Developer ID Application")
-          CERT_ID=$(printf '%s' "$CERT_INFO" | awk -F'"' '{print $2}')
-          test -n "$CERT_ID"
-          echo "APPLE_SIGNING_IDENTITY=$CERT_ID" >> "$GITHUB_ENV"
-
-      - name: Build and notarize native macOS app
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ env.APPLE_SIGNING_IDENTITY }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          CLUMSIES_VERSION=$(awk -F'"' '/MARKETING_VERSION:/ { print $2; exit }' apps/macos/project.yml)
-          export CLUMSIES_VERSION
-          apps/macos/Scripts/archive-release.sh
-
-      - name: Stage signed macOS candidate
-        if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v4
-        with:
-          name: clumsies-macos
-          path: |
-            dist/macos/Clumsies-*-macos-universal.dmg
-            dist/macos/Clumsies-*-macos-universal.zip
-          if-no-files-found: error
-
-  publish-release:
-    if: github.event_name == 'push'
-    needs: [macos-adhoc, cli]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Download native macOS artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: clumsies-macos-adhoc
-          path: dist/macos
-
-      - name: Download CLI artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: clumsies-cli-*
-          path: dist/cli
+          pattern: Clumsies-*
+          path: packages
           merge-multiple: true
-
-      - name: Publish complete release
+      - name: Create a draft for manual review
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
         run: |
-          NOTES="docs/releases/$GITHUB_REF_NAME.md"
-          test -s "$NOTES"
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
-            || gh release create "$GITHUB_REF_NAME" \
-              --verify-tag \
-              --draft \
-              --notes-file "$NOTES" \
-              --title "$GITHUB_REF_NAME"
-          gh release upload "$GITHUB_REF_NAME" dist/macos/* dist/cli/* --clobber
-          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease=false --latest --notes-file "$NOTES"
-
-          sh apps/macos/Scripts/ensure-update-feeds.sh
-          gh release upload macos-updates dist/macos/appcast.xml --clobber
-          # Preview installations receive this release, then use its stable feed.
-          cp dist/macos/appcast.xml dist/macos/preview-appcast.xml
-          gh release upload macos-updates dist/macos/preview-appcast.xml --clobber
+          cd packages
+          sha256sum ./*.dmg ./*.deb ./*.exe > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --draft --generate-notes ./*.dmg ./*.deb ./*.exe SHA256SUMS

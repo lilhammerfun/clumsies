@@ -1,5 +1,5 @@
 use super::{Error, PAGE, Result, RuleError, Store, item, page, source, store};
-use clumsies_bridge::library::{Availability, Detail, Event, Link, Page};
+use clumsies_bridge::library::{Availability, Detail, Event, Link, Page, ParticipantLink};
 use clumsies_memory::{
     Id,
     experience::{episode_id, original_id},
@@ -51,7 +51,47 @@ fn detail(tx: &mut Connection, id: Id, offset: u32) -> Result<Detail> {
         .iter()
         .map(|r| Ok(serde_json::from_slice(r.bytes("content")?)?))
         .collect::<Result<Vec<_>>>()?;
+    let (connections, projects) = if offset == 0
+        && let Fact::Knowledge(k) = &document.fact
+    {
+        (
+            connections(tx, &document, k)?,
+            store::entities::projects(tx)?,
+        )
+    } else {
+        (vec![], vec![])
+    };
+    // An observed working directory is evidence of where a conversation
+    // happened. Only participants and explicit applicability are links.
+    let mut participants = Vec::new();
+    if let Fact::Knowledge(k) = &document.fact
+        && let Some(claim) = &k.current().meaning.claim
+    {
+        for (role, entity) in claim.entities() {
+            if role != "observed_in"
+                && !participants
+                    .iter()
+                    .any(|link: &ParticipantLink| link.subject.id == entity.id())
+            {
+                participants.push(ParticipantLink {
+                    role: role.into(),
+                    subject: entity.into(),
+                });
+            }
+        }
+    }
+    let state = if let Fact::Knowledge(k) = &document.fact
+        && offset == 0
+    {
+        Some(store::attention::meaning_state(tx, id, k.retention())?)
+    } else {
+        None
+    };
     Ok(Detail {
+        state,
+        participants,
+        connections,
+        projects,
         document,
         episode,
         related,
@@ -60,7 +100,59 @@ fn detail(tx: &mut Connection, id: Id, offset: u32) -> Result<Detail> {
     })
 }
 
-fn related(conn: &mut Connection, doc: &Document, offset: u32) -> Result<Page<Link>> {
+/// Show a bounded set of actual shared participants, separate from the
+/// evidence list. Generic subjects such as "myself" do not link all memories.
+fn connections(
+    conn: &mut Connection,
+    doc: &Document,
+    k: &clumsies_memory::knowledge::Knowledge,
+) -> Result<Vec<clumsies_bridge::library::Connection>> {
+    let Some(claim) = &k.current().meaning.claim else {
+        return Ok(vec![]);
+    };
+    let mut seen = std::collections::HashSet::from([doc.id]);
+    let mut entities = std::collections::HashSet::new();
+    let mut links = Vec::new();
+    for (_, entity) in claim.entities().filter(|(role, e)| {
+        !matches!(*role, "observed_in")
+            && e.name != "本人"
+            && !matches!(e.kind.as_str(), "activity" | "format" | "alias")
+    }) {
+        if !entities.insert(entity.id()) {
+            continue;
+        }
+        if entities.len() > 8 {
+            break;
+        }
+        for id in store::entities::statements(conn, entity.id(), false)? {
+            if !seen.insert(id) {
+                continue;
+            }
+            let Some(other) = store::fetch(conn, id)? else {
+                continue;
+            };
+            let Fact::Knowledge(fact) = &other.fact else {
+                continue;
+            };
+            if !fact.current().meaning.claim.as_ref().is_some_and(|c| {
+                c.entities()
+                    .any(|(role, e)| role != "observed_in" && e.id() == entity.id())
+            }) {
+                continue;
+            }
+            links.push(clumsies_bridge::library::Connection {
+                entity: entity.clone(),
+                item: item(&other)?,
+            });
+            if links.len() >= 8 {
+                return Ok(links);
+            }
+        }
+    }
+    Ok(links)
+}
+
+pub(super) fn related(conn: &mut Connection, doc: &Document, offset: u32) -> Result<Page<Link>> {
     let ids = if matches!(doc.fact, Fact::Knowledge(_)) {
         store::outgoing(conn, doc.id, &["in_experience"])?
     } else {

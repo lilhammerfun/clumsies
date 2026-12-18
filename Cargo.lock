@@ -508,6 +508,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "blake2"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe"
+dependencies = [
+ "digest 0.10.7",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -833,6 +842,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "chronicle-core"
+version = "1.3.0-research.0"
+source = "git+https://github.com/greentic-biz/greentic-chronicle-ext?rev=8011ed6a8f59299622c74dc4066e303235ecf472#8011ed6a8f59299622c74dc4066e303235ecf472"
+dependencies = [
+ "async-trait",
+ "blake2",
+ "chrono",
+ "rand 0.9.4",
+ "schemars 1.2.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -888,7 +915,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "clumsies"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "clap",
  "clumsies-bridge",
@@ -924,7 +951,7 @@ dependencies = [
 
 [[package]]
 name = "clumsies-desktop"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
  "clumsies-bridge",
  "clumsies-memory",
@@ -952,9 +979,11 @@ dependencies = [
 
 [[package]]
 name = "clumsiesd"
-version = "0.21.1"
+version = "0.21.2"
 dependencies = [
+ "aho-corasick",
  "axum",
+ "chronicle-core",
  "chrono",
  "clumsies-bridge",
  "clumsies-memory",
@@ -962,7 +991,10 @@ dependencies = [
  "hawdb",
  "hex",
  "hf-hub",
+ "rapidfuzz",
+ "regex",
  "reqwest 0.13.4",
+ "schemars 1.2.1",
  "security-framework",
  "security-framework-sys",
  "serde",
@@ -5456,6 +5488,12 @@ checksum = "caa0f4137e1c0a72f4c651489402276c8e8e1cf081f3b0ba156d2cbeef09e86a"
 dependencies = [
  "rand_core 0.10.1",
 ]
+
+[[package]]
+name = "rapidfuzz"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "270e04e5ea61d40841942bb15e451c29ee1618637bcf97fc7ede5dd4a9b1601b"
 
 [[package]]
 name = "raw-window-handle"

@@ -5,6 +5,7 @@ mod changes;
 mod cloud;
 mod error;
 mod http;
+mod identity;
 mod index;
 mod learning;
 mod observation;
@@ -15,6 +16,7 @@ pub use runtime::Daemon;
 mod store;
 #[cfg(test)]
 mod tests;
+mod world;
 
 use chrono::Utc;
 use clumsies_memory::Timestamp;

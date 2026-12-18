@@ -37,7 +37,8 @@ pub enum Action {
     Rebuild,
     /// Browse the library or search by keyword.
     List {
-        /// Choose portrait, memories, explicit, inferred, experiences, activity, revoked or search.
+        /// Choose memories, facts, instructions, about_me, pending, explicit,
+        /// inferred, experiences, revoked, search, activity or portrait.
         #[arg(default_value = "memories")]
         collection: String,
         #[arg(long, default_value = "")]
@@ -47,6 +48,21 @@ pub enum Action {
         #[arg(long, default_value_t = 30)]
         limit: u32,
     },
+    /// Look up nodes by name or alias. Distinct objects may share a name.
+    Nodes {
+        #[arg(default_value = "")]
+        text: String,
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+    },
+    /// List statements attached to a node, including their current versions.
+    Node {
+        id: Id,
+        #[arg(long, default_value_t = 0)]
+        offset: u32,
+    },
+    /// Split, merge, rename or restore a node. Read the edit and statement versions as JSON on stdin.
+    Identity,
     /// Inspect a memory or experience with related records.
     Detail {
         id: Id,
@@ -102,6 +118,12 @@ pub enum Action {
         event: Event,
         #[arg(long)]
         historical: bool,
+        /// When the fact applied, in Unix milliseconds.
+        #[arg(long)]
+        as_of: Option<i64>,
+        /// What was recorded by this time, in Unix milliseconds.
+        #[arg(long)]
+        known_at: Option<i64>,
         #[arg(long)]
         quote: bool,
         #[arg(long)]
@@ -177,6 +199,9 @@ pub struct Revision {
 
 #[derive(Args)]
 pub struct Event {
+    /// Project where the conversation takes place. The prompt can discuss another.
+    #[arg(long)]
+    pub project: Option<String>,
     #[arg(long)]
     pub host: String,
     #[arg(long)]

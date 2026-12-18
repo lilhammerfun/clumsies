@@ -12,6 +12,8 @@ use serde_json::Value;
 pub(super) struct Transcript {
     claude: super::claude::Claude,
     session: Option<String>,
+    project: Option<clumsies_memory::world::Entity>,
+    repository: bool,
     last_message: Option<(clumsies_memory::Id, bool)>,
     turn: Option<String>,
     prompts: u32,
@@ -60,16 +62,31 @@ impl Transcript {
             .map(|v| v.timestamp_millis());
         let kind = row["type"].as_str().ok_or(())?;
         if let Some(session) = row["sessionId"].as_str() {
-            return self.claude.events(row, session, at);
+            let mut events = self.claude.events(row, session, at)?;
+            let project = crate::hosts::project::imported(row);
+            for event in &mut events {
+                event.project.clone_from(&project);
+            }
+            return Ok(events);
         }
         let data = &row["payload"];
         let event = data["type"].as_str().unwrap_or_default();
         if kind == "session_meta" {
             *self = Self {
                 session: Some(data["id"].as_str().ok_or(())?.into()),
+                project: crate::hosts::project::imported(data),
+                repository: crate::hosts::project::declared(data).is_some(),
                 ..Default::default()
             };
             return Ok(vec![]);
+        }
+        if kind == "turn_context" {
+            if let Some(project) = crate::hosts::project::declared(data) {
+                self.project = Some(project);
+                self.repository = true;
+            } else if !self.repository && data.get("cwd").is_some() {
+                self.project = crate::hosts::project::imported(data);
+            }
         }
         if let Some(turn) = data["turn_id"].as_str()
             && (kind == "turn_context" || kind == "event_msg")
@@ -171,11 +188,12 @@ impl Transcript {
             session: session.into(),
             event: format!("{role}:{id}"),
         };
-        let event = if actor == Actor::Tool {
+        let mut event = if actor == Actor::Tool {
             observed(source, actor, &text::short(body, 120), at)
         } else {
             observed(source, actor, body, at)
         };
+        event.project.clone_from(&self.project);
         Ok(vec![event])
     }
 }

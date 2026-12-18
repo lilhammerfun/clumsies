@@ -171,7 +171,13 @@ async fn cloud_round_trip_conflicts_privacy_deletion_and_late_device() {
         meaning.statement = wording.into();
         device
             .db
-            .change(id, doc.version, Change::Correct { meaning })
+            .change(
+                id,
+                doc.version,
+                Change::Correct {
+                    meaning: Box::new(meaning),
+                },
+            )
             .await
             .unwrap();
     }
@@ -277,6 +283,142 @@ async fn cloud_round_trip_conflicts_privacy_deletion_and_late_device() {
     .await
     .unwrap();
     assert_eq!(unpurged, 0);
+    // The replica projects native links without sending an additional
+    // index or requiring synchronized originals. Erasure takes the same path.
+    originals(&first, false).await;
+    originals(&second, false).await;
+    let mut local = input(
+        "typed",
+        "project",
+        Actor::User,
+        "星河使用 HawDB。王伟开发星河。",
+    );
+    let project = clumsies_memory::world::Entity::project("星河");
+    local.project = Some(project.clone());
+    let recorded = first
+        .db
+        .observe(local, SourceAccess::Host, None)
+        .await
+        .unwrap();
+    sync(&service, &first, &a.token).await;
+    sync(&service, &second, &b.token).await;
+    let project_id = project.id();
+    let related = second
+        .db
+        .read(move |tx| store::incoming(tx, project_id, &["entity:applies_to"]))
+        .await
+        .unwrap();
+    assert_eq!(related.len(), 2);
+    let detail = second.db.detail(recorded.affected[0], 0).await.unwrap();
+    assert_eq!(detail.connections[0].item.id, recorded.affected[1]);
+    assert_eq!(
+        detail.observations.items[0].availability,
+        Availability::NotOnDevice
+    );
+    first
+        .db
+        .delete(
+            recorded.experience,
+            first.document(recorded.experience).await.version,
+        )
+        .await
+        .unwrap();
+    sync(&service, &first, &a.token).await;
+    sync(&service, &second, &b.token).await;
+    assert_eq!(
+        second
+            .count("SELECT count(*) AS n FROM entity_names WHERE entity_kind='project'")
+            .await,
+        0
+    );
+    let node = first
+        .event(
+            "profile",
+            "new",
+            Actor::User,
+            "Glimpse 使用 Tauri。Tauri 的标签是桌面框架。",
+        )
+        .await;
+    let target = clumsies_bridge::library::GraphTarget::Entity {
+        id: first.node("Tauri").await,
+    };
+    sync(&service, &first, &a.token).await;
+    sync(&service, &second, &b.token).await;
+    let profile = second
+        .db
+        .graph_neighbors(target, 0)
+        .await
+        .unwrap()
+        .profile
+        .unwrap();
+    let state = profile.state.unwrap();
+    assert_eq!(state.observations, 1);
+    assert_eq!(state.last_recalled_at, None);
+    assert_eq!(profile.fields.len(), 1);
+    assert_eq!(profile.fields[0].memory, node.affected[1]);
+    first
+        .db
+        .delete(
+            node.experience,
+            first.document(node.experience).await.version,
+        )
+        .await
+        .unwrap();
+    sync(&service, &first, &a.token).await;
+    sync(&service, &second, &b.token).await;
+    let profile = second
+        .db
+        .graph_neighbors(target, 0)
+        .await
+        .unwrap()
+        .profile
+        .unwrap();
+    assert!(profile.fields.is_empty() && profile.state.is_none());
+    let edge = first
+        .event("rename", "initial", Actor::User, "Atlas 使用 Rust。")
+        .await
+        .affected[0];
+    sync(&service, &first, &a.token).await;
+    sync(&service, &second, &b.token).await;
+    let object = first.node("Atlas").await;
+    for (l, label) in [(&first, "Aurora"), (&second, "Echo")] {
+        use clumsies_bridge::api::{IdentityAction, IdentityEdit, StatementVersion};
+        let version = l.document(edge).await.version;
+        l.db.resolve_identity(IdentityEdit {
+            from: object,
+            action: IdentityAction::Rename {
+                name: label.into(),
+                kind: None,
+            },
+            statements: vec![StatementVersion { id: edge, version }],
+        })
+        .await
+        .unwrap();
+    }
+    sync(&service, &first, &a.token).await;
+    sync(&service, &second, &b.token).await;
+    sync(&service, &first, &a.token).await;
+    for l in [&first, &second] {
+        let Fact::Knowledge(k) = l.document(edge).await.fact else {
+            panic!()
+        };
+        assert_eq!(k.current().validity, Validity::NeedsClarification);
+        let mut names: Vec<_> = k
+            .history()
+            .iter()
+            .chain([k.current()])
+            .filter_map(|r| r.participant(object).map(|p| p.name.as_str()))
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Atlas", "Aurora", "Echo"]);
+        assert!(
+            l.db.entities("Atlas".into(), 0)
+                .await
+                .unwrap()
+                .items
+                .is_empty()
+        );
+    }
     service.logout(&a.token).await.unwrap();
     assert_eq!(
         service

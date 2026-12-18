@@ -34,6 +34,18 @@ pub fn incompatible(meaning: &Meaning) -> Vec<crate::Id> {
         .map(|statement| {
             let mut other = meaning.clone();
             other.statement = (*statement).to_owned();
+            // The two polarities have different override phrases. Only match
+            // the canonical counterpart, never a user's custom exception set.
+            if other.claim.is_some() {
+                let target = if *statement == NO_TABLE {
+                    "以后比较方案不用表格"
+                } else {
+                    "以后比较方案先给我表格"
+                };
+                if let Some(rule) = extract(target) {
+                    other.exceptions = rule.meaning.exceptions;
+                }
+            }
             other.key()
         })
         .collect()
@@ -74,6 +86,74 @@ fn opposite_preference(meaning: &Meaning) -> Option<crate::Id> {
     None
 }
 
+/// Only recognized alternatives compete. Compatible instructions may
+/// specify an additional detail, such as presenting a table first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Choice {
+    pub slot: crate::Id,
+    pub answer: crate::Id,
+    pub detail: u8,
+}
+
+pub fn choice(meaning: &Meaning) -> Option<Choice> {
+    let mut canonical = meaning.clone();
+    let claim = canonical.claim.as_mut()?;
+    if !claim.is_instruction() {
+        let mut objects = claim.participants.iter().filter(|p| p.role == "object");
+        let object = objects.next()?.entity.id();
+        if objects.next().is_some() {
+            return None;
+        }
+        let answer = match claim.predicate.as_str() {
+            "database_is" | "led_by" => {
+                claim.participants.retain(|p| p.role != "object");
+                canonical.statement.clear();
+                object
+            }
+            "uses" | "stopped_using" => {
+                let answer = crate::stable_id("usage", &[&claim.predicate]);
+                claim.predicate = "uses".into();
+                claim.participants.retain(|p| p.role != "purpose");
+                answer
+            }
+            _ => return None,
+        };
+        return Some(Choice {
+            slot: canonical.key(),
+            answer,
+            detail: 0,
+        });
+    }
+    claim.application = crate::world::ProjectScope::AllProjects;
+    canonical.only_here = false;
+    if matches!(canonical.statement.as_str(), TABLE_FIRST | TABLE | NO_TABLE) {
+        let table = canonical.statement != NO_TABLE;
+        let detail = u8::from(canonical.statement == TABLE_FIRST);
+        let expected = if table {
+            "以后比较方案先给我表格"
+        } else {
+            "以后比较方案不用表格"
+        };
+        if canonical.exceptions != extract(expected)?.meaning.exceptions {
+            return None;
+        }
+        canonical.statement = TABLE_FIRST.into();
+        canonical.exceptions = extract("以后比较方案先给我表格")?.meaning.exceptions;
+        return Some(Choice {
+            slot: canonical.key(),
+            answer: crate::stable_id("presentation", &[if table { TABLE } else { NO_TABLE }]),
+            detail,
+        });
+    }
+    let answer = canonical.key();
+    let other = opposite_preference(&canonical)?;
+    Some(Choice {
+        slot: other.min(answer),
+        answer,
+        detail: 0,
+    })
+}
+
 /// The words used in a cancellation can differ from a canonical title.
 /// Matching is still subject to a single unambiguous current target.
 pub fn names_requirement(cue: &str, meaning: &Meaning) -> bool {
@@ -84,7 +164,9 @@ pub fn names_requirement(cue: &str, meaning: &Meaning) -> bool {
     if meaning.scope == "比较方案"
         && matches!(meaning.statement.as_str(), TABLE_FIRST | TABLE | NO_TABLE)
     {
-        if let Some(suggestion) = extract(cue) {
+        // The withdrawal prefix supplies the explicit intent; its object
+        // can be a negative phrase without a second "from now on".
+        if let Some(suggestion) = extract(cue).or_else(|| extract(&format!("以后{cue}"))) {
             let phrase = suggestion.meaning.statement.as_str();
             return phrase == meaning.statement
                 || (phrase == TABLE && meaning.statement == TABLE_FIRST);
@@ -384,6 +466,7 @@ fn extract(sentence: &str) -> Option<Suggestion> {
                 "对比选项时，用同一组维度把差异列成表格。".into()
             },
             rationale: String::new(),
+            claim: None,
         };
         // A scoped request must not become a preference for every comparison.
         if let Some(cue) = circumstance(&lower) {
@@ -497,6 +580,7 @@ fn extract(sentence: &str) -> Option<Suggestion> {
         exceptions,
         guidance: statement.into(),
         rationale: String::new(),
+        claim: None,
     };
     Some(Suggestion {
         meaning,

@@ -49,7 +49,10 @@ impl HookContext {
             .hits
             .iter()
             .filter(|hit| {
-                hit.reference.form == Representation::Knowledge && !hit.historical && !hit.only_here
+                hit.reference.form == Representation::Knowledge
+                    && hit.via.is_none()
+                    && !hit.historical
+                    && !hit.only_here
             })
             .map(|hit| hit.reference)
             .collect();

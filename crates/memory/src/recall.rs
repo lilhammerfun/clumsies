@@ -113,10 +113,23 @@ pub struct Reference {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Hit {
     pub reference: Reference,
+    /// One stored document can contain several semantic revisions. This key
+    /// identifies the exact one selected for an as-of query on this device.
+    #[serde(skip)]
+    pub meaning_version: Option<Id>,
+    /// Verified statement connecting a named participant to this project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<Reference>,
     pub text: String,
     pub origin: Option<Origin>,
     pub validity: Option<Validity>,
     pub scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claim: Option<Box<crate::world::Claim>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<crate::knowledge::Period>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_in: Option<crate::world::Entity>,
     /// Applicability must travel with the text, including when the host
     /// keeps a previous turn in its context window.
     #[serde(default)]
@@ -138,6 +151,13 @@ pub struct Request {
     pub host: String,
     pub request_id: String,
     pub query: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<crate::world::Entity>,
+    /// Valid time and transaction time. Either requests historical evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub as_of: Option<Timestamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_at: Option<Timestamp>,
     #[serde(default)]
     pub response_to: Option<Id>,
     #[serde(default)]
@@ -154,6 +174,15 @@ pub struct Request {
 
 impl Request {
     pub fn validate(&self) -> Result<(), RuleError> {
+        if let Some(project) = &self.project {
+            project.validate_project()?;
+            if !project.aliases.is_empty() || project.anchor.is_some() {
+                return Err(RuleError::Invalid("host project aliases"));
+            }
+        }
+        if self.as_of.is_some_and(|v| v < 0) || self.known_at.is_some_and(|v| v < 0) {
+            return Err(RuleError::Invalid("history time"));
+        }
         if [&self.host, &self.session, &self.request_id]
             .iter()
             .any(|s| s.trim().is_empty() || s.len() > 512)
@@ -179,8 +208,12 @@ impl Request {
                 ],
             )
     }
+    pub fn has_snapshot(&self) -> bool {
+        self.as_of.is_some() || self.known_at.is_some()
+    }
     pub fn wants_history(&self) -> bool {
         self.historical
+            || self.has_snapshot()
             || self.wants_original()
             || crate::text::contains_any(
                 &self.query.to_lowercase(),

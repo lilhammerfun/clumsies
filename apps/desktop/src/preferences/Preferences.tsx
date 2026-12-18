@@ -1,5 +1,6 @@
+import { Button } from '@/components/ui/button'
 import { useMutation } from '@tanstack/react-query'
-import { Cloud, Gauge, Plug, ShieldCheck } from 'lucide-react'
+import { IconCloud, IconGauge, IconPlug, IconShieldCheck, IconSunMoon } from '@tabler/icons-react'
 import { useState } from 'react'
 import type { Preferences as Values } from '../data/contracts'
 import { useLibrary } from '../data/library'
@@ -8,12 +9,14 @@ import { Account } from './Account'
 import { Access } from './Access'
 import { Recall } from './Recall'
 import { Privacy } from './Privacy'
+import { Appearance } from './Appearance'
 
 const panels = [
-  { id: 'account', label: '账号与同步', Icon: Cloud },
-  { id: 'access', label: '接入与导入', Icon: Plug },
-  { id: 'recall', label: '检索与保留', Icon: Gauge },
-  { id: 'privacy', label: '记忆权限', Icon: ShieldCheck },
+  { id: 'account', label: '账号与同步', Icon: IconCloud },
+  { id: 'access', label: '接入与导入', Icon: IconPlug },
+  { id: 'recall', label: '检索与保留', Icon: IconGauge },
+  { id: 'privacy', label: '记忆权限', Icon: IconShieldCheck },
+  { id: 'appearance', label: '外观', Icon: IconSunMoon },
 ] as const
 export type Section = (typeof panels)[number]['id']
 export interface SettingsProps {
@@ -21,15 +24,7 @@ export interface SettingsProps {
   update: (patch: Partial<Values>) => void
   busy: boolean
 }
-export function Preferences({
-  initial,
-  close,
-  signedOut,
-}: {
-  initial: Section
-  close: () => void
-  signedOut: (remote: boolean) => void
-}) {
+export function Preferences({ initial, close }: { initial: Section; close: () => void }) {
   const { api, library, refresh } = useLibrary()
   const [section, setSection] = useState(initial)
   const { version, values } = library.settings
@@ -44,8 +39,10 @@ export function Preferences({
       <aside>
         <h2>设置</h2>
         {panels.map(({ id, Icon, label }) => (
-          <button
+          <Button
+            variant="item"
             key={id}
+            id={'settings-' + id}
             aria-pressed={section === id}
             onClick={() => {
               save.reset()
@@ -55,17 +52,19 @@ export function Preferences({
           >
             <Icon />
             {label}
-          </button>
+          </Button>
         ))}
+        <small className="scope-note">
+          {section === 'appearance' ? '外观设置仅保存在本机' : '仅适用于本机当前账号'}
+        </small>
       </aside>
-      <section className="panel">
-        <div className="between">
-          <h2>{panels.find((tab) => tab.id === section)?.label}</h2>
+      <section key={section} className="panel" aria-labelledby={'settings-' + section}>
+        <div className="panel-close">
           <CloseButton />
         </div>
-        <p className="caption">设置仅对这台电脑上的当前账号生效</p>
+        {section === 'appearance' && <Appearance />}
         <Failure error={save.error} />
-        {section === 'account' && <Account {...props} signedOut={signedOut} />}
+        {section === 'account' && <Account {...props} />}
         {section === 'access' && <Access {...props} />}
         {section === 'recall' && <Recall {...props} />}
         {section === 'privacy' && <Privacy {...props} />}

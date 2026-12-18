@@ -8,6 +8,7 @@ use clumsies_memory::{
     recall::Record,
     record::{Document, Kind},
     retention::{Decision, Form},
+    salience::MemoryState,
 };
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,10 @@ use serde::{Deserialize, Serialize};
 pub enum Collection {
     #[default]
     Memories,
+    AboutMe,
+    Facts,
+    Instructions,
+    Pending,
     Inferred,
     Explicit,
     Revoked,
@@ -43,6 +48,10 @@ pub struct Item {
     pub at: Timestamp,
     pub previous: Option<String>,
     pub scope: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub application: Option<clumsies_memory::world::ProjectScope>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub predicate: Option<String>,
     pub only_here: bool,
     pub origin: Option<Origin>,
     pub validity: Option<Validity>,
@@ -53,6 +62,94 @@ pub struct Item {
 pub struct Page<T> {
     pub items: Vec<T>,
     pub next: Option<u32>,
+}
+/// Opaque identity is local to the account. Display names are not unique.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Subject {
+    pub id: Id,
+    pub name: String,
+    pub kind: String,
+}
+
+impl From<&clumsies_memory::world::Entity> for Subject {
+    fn from(entity: &clumsies_memory::world::Entity) -> Self {
+        Self {
+            id: entity.id(),
+            name: entity.name.clone(),
+            kind: entity.kind.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParticipantLink {
+    pub role: String,
+    pub subject: Subject,
+}
+
+/// Entity identities and document identities are different namespaces.
+/// A binary statement can be selected by its document ID on an edge.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GraphTarget {
+    Entity { id: Id },
+    Knowledge { id: Id },
+    Experience { id: Id },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphPoint {
+    pub target: GraphTarget,
+    pub label: String,
+    pub category: String,
+    pub validity: Option<Validity>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphEdge {
+    pub source: Id,
+    pub target: Id,
+    pub predicate: String,
+    pub memory: Id,
+}
+
+/// The point carries the primary name and category. Every additional
+/// field can be inspected or corrected through its own knowledge record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeField {
+    pub memory: Id,
+    #[serde(flatten)]
+    pub value: FieldValue,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum FieldValue {
+    Label { value: String },
+    Alias { value: String },
+    Property { name: String, value: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeProfile {
+    pub id: Id,
+    pub fields: Vec<NodeField>,
+    pub state: Option<MemoryState>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct GraphSlice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<NodeProfile>,
+    pub nodes: Vec<GraphPoint>,
+    pub edges: Vec<GraphEdge>,
+    pub next: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GraphMatches {
+    pub names: Page<Subject>,
+    pub results: Page<Item>,
 }
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -88,8 +185,20 @@ pub struct Link {
     pub event: Option<Id>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Connection {
+    pub entity: clumsies_memory::world::Entity,
+    pub item: Item,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Detail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<MemoryState>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connections: Vec<Connection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<clumsies_memory::world::Entity>,
     pub document: Document,
+    pub participants: Vec<ParticipantLink>,
     pub episode: Option<Episode>,
     pub related: Page<Link>,
     pub observations: Page<Event>,
@@ -118,12 +227,27 @@ pub struct Assessment {
     pub released: bool,
 }
 
-/// Resolve the exact references a host received without retaining another
-/// copy of deleted evidence. Changed items lead to their current detail.
+/// Content resolved from retained records only. A missing revision must not
+/// be replaced by today's wording, even when the item still exists.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OfferedContent {
+    pub text: String,
+    pub historical: bool,
+    pub partial: bool,
+    pub scope: Option<String>,
+    pub application: Option<clumsies_memory::world::ProjectScope>,
+    pub only_here: bool,
+    pub conditions: Vec<Vec<String>>,
+    pub exceptions: Vec<String>,
+    pub via: Option<clumsies_memory::recall::Reference>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Provided {
     pub reference: clumsies_memory::recall::Reference,
     pub item: Option<Item>,
+    #[serde(default)]
+    pub content: Option<OfferedContent>,
     pub changed: bool,
     pub adopted: Option<bool>,
 }

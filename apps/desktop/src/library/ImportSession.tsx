@@ -1,5 +1,6 @@
+import { Button } from '@/components/ui/button'
 import { useMutation } from '@tanstack/react-query'
-import { FileInput } from 'lucide-react'
+import { IconFileImport } from '@tabler/icons-react'
 import { useState } from 'react'
 import type { ImportReport } from '../data/contracts'
 import { useLibrary } from '../data/library'
@@ -24,16 +25,16 @@ export function ImportSession() {
   const stopping = cancel.isPending || cancel.isSuccess
   return (
     <>
-      <button
-        className="btn"
+      <Button
+        variant="outline"
         onClick={() => {
           load.reset()
           setOpen(true)
         }}
       >
-        <FileInput />
+        <IconFileImport />
         导入会话
-      </button>
+      </Button>
       {open && (
         <Overlay title="导入会话" close={() => setOpen(false)} busy={load.isPending}>
           <div className="between">
@@ -85,24 +86,24 @@ export function ImportSession() {
           {load.error && <small>已导入的记录会保留。重试时会跳过重复记录。</small>}
           <div className="actions">
             {!load.isPending && (
-              <button className="btn" onClick={() => setOpen(false)}>
+              <Button variant="outline" onClick={() => setOpen(false)}>
                 {report ? '完成' : '关闭'}
-              </button>
+              </Button>
             )}
             {running ? (
-              <button className="btn" disabled={stopping} onClick={() => cancel.mutate()}>
+              <Button variant="outline" disabled={stopping} onClick={() => cancel.mutate()}>
                 {stopping ? '正在停止…' : '停止导入'}
-              </button>
+              </Button>
             ) : (
               !report &&
               preferences.observe && (
-                <button
-                  className="btn primary"
+                <Button
+                  variant="default"
                   disabled={load.isPending}
                   onClick={() => load.mutate()}
                 >
                   {load.isPending ? '正在导入…' : '选择 JSONL 文件'}
-                </button>
+                </Button>
               )
             )}
           </div>

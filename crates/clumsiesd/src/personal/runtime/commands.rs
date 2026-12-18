@@ -61,7 +61,17 @@ impl Profile {
     pub(super) async fn execute(&self, services: &Services, command: Command) -> Result<Value> {
         let db = &self.db;
         let response = match command {
+            Command::GraphOverview => return json(db.graph_overview().await?),
+            Command::GraphSearch(q) => return json(db.graph_search(q).await?),
+            Command::GraphNeighbors { focus, offset } => {
+                return json(db.graph_neighbors(focus, offset).await?);
+            }
             Command::Query(q) => return json(db.query(q).await?),
+            Command::Entities { text, offset } => return json(db.entities(text, offset).await?),
+            Command::EntityMemories { id, offset } => {
+                return json(db.entity_memories(id, offset).await?);
+            }
+            Command::ResolveIdentity(edit) => json(db.resolve_identity(edit).await?)?,
             Command::Detail { id, offset } => return json(db.detail(id, offset).await?),
             Command::Source(source) => return json(db.source(source).await?),
             Command::Provided { recall } => return json(db.provided(recall).await?),
@@ -195,6 +205,9 @@ impl Profile {
             session: input.source.session.clone(),
             request_id: input.source.event.clone(),
             query: text::short(&input.text, 16000),
+            project: input.project.clone(),
+            as_of: None,
+            known_at: None,
             response_to: input.response_to,
             goal: input.experience,
             historical: false,

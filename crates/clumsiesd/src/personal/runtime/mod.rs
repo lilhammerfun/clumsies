@@ -149,8 +149,10 @@ impl Daemon {
                 };
                 json(Status {
                     version: env!("CARGO_PKG_VERSION").into(),
+                    memory_space: true,
                     server: self.server.clone(),
                     system_one: self.services.judge.as_ref().map(|service| service.origin()),
+                    system_one_mode: self.services.judge_mode(),
                     extractor: self
                         .services
                         .extractor

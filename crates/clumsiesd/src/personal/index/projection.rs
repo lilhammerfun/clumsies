@@ -60,7 +60,9 @@ impl Node {
             }
             Fact::Knowledge(k) => {
                 let r = k.current();
-                node.importance = if r.origin.is_explicit() {
+                node.importance = if r.origin.is_explicit()
+                    && r.meaning.claim.as_ref().is_none_or(|c| c.is_instruction())
+                {
                     1.
                 } else {
                     r.confidence * k.retention().strength

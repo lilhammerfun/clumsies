@@ -1,8 +1,57 @@
 //! Local reverse lookup for the exact versions offered on this device.
 //! The journal is authoritative. The projection stores no prompt or answer.
 use super::{Connection, Fields, Result, Statements, key, optional};
-use clumsies_memory::recall::Record;
+use clumsies_memory::{
+    Id,
+    recall::{Hit, Record, Reference},
+};
 use hawdb::Value;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+/// Stored only in this device's existing recall journal. Flattening preserves
+/// previous journal entries and the public Record contract. Do not keep a
+/// second copy of prompts, quotations or deleted memories.
+#[derive(Serialize, Deserialize)]
+pub(in crate::personal) struct JournalEntry {
+    #[serde(flatten)]
+    pub record: Record,
+    #[serde(default)]
+    pub proofs: Vec<OfferProof>,
+}
+
+#[derive(Serialize, Deserialize)]
+pub(in crate::personal) struct OfferProof {
+    pub reference: Reference,
+    pub meaning_version: Option<Id>,
+    pub historical: bool,
+    pub partial: bool,
+    pub via: Option<Reference>,
+    fingerprint: [u8; 32],
+}
+
+impl OfferProof {
+    pub fn new(hit: &Hit) -> Self {
+        Self {
+            reference: hit.reference,
+            meaning_version: hit.meaning_version,
+            historical: hit.historical,
+            partial: hit.partial,
+            via: hit.via,
+            fingerprint: Self::digest(hit.reference, &hit.text),
+        }
+    }
+    fn digest(reference: Reference, text: &str) -> [u8; 32] {
+        Sha256::new()
+            .chain_update(reference.revision.as_bytes())
+            .chain_update(text.as_bytes())
+            .finalize()
+            .into()
+    }
+    pub fn matches(&self, text: &str) -> bool {
+        self.fingerprint == Self::digest(self.reference, text)
+    }
+}
 
 pub(super) fn install(tx: &mut Connection) -> Result<()> {
     tx.exec(

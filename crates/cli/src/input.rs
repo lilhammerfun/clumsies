@@ -54,6 +54,10 @@ impl Event {
                 session: self.session,
                 event: self.event,
             },
+            project: self
+                .project
+                .as_deref()
+                .map(clumsies_memory::world::Entity::project),
             actor,
             text: stdin(clumsies_memory::experience::MAX_SOURCE_BYTES)?,
             occurred_at: None,
@@ -69,6 +73,12 @@ impl Event {
             session: self.session,
             request_id: self.event,
             query: stdin(65536)?,
+            project: self
+                .project
+                .as_deref()
+                .map(clumsies_memory::world::Entity::project),
+            as_of: None,
+            known_at: None,
             response_to: self.response_to,
             goal: self.goal,
             historical: false,

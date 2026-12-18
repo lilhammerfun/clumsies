@@ -10,8 +10,10 @@ pub mod knowledge;
 pub mod recall;
 pub mod record;
 pub mod retention;
+pub mod salience;
 pub mod sync;
 pub mod text;
+pub mod world;
 
 use sha2::{Digest, Sha256};
 
