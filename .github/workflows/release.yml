@@ -81,13 +81,14 @@ jobs:
           python3 dev/verify-personal.py --offline --window --bin-dir "$app/Contents/MacOS"
       - name: Verify the extracted Windows application
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         shell: pwsh
         run: |
           $package = Get-Item target/release/bundle/nsis/*.exe
           $destination = Join-Path $env:RUNNER_TEMP 'Clumsies package'
           7z x $package.FullName "-o$destination" -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python dev/verify-personal.py --offline --window --bin-dir "$destination"
+          python -u dev/verify-personal.py --offline --window --bin-dir "$destination"
       - name: Verify the extracted Linux application
         if: runner.os == 'Linux'
         run: |

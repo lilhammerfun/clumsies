@@ -1132,6 +1132,11 @@ def main():
     else:
         metadata = json.loads(command("cargo", "metadata", "--format-version", "1", "--no-deps"))
         binary = Path(metadata["target_directory"]) / ("release" if args.release else "debug")
+    if args.offline and os.name == "nt":
+        # A pipe inherited by a daemon can keep communicate() blocked even
+        # after a subprocess timeout. Capture the blocked stack in CI.
+        import faulthandler
+        faulthandler.dump_traceback_later(180, exit=True)
     with tempfile.TemporaryDirectory(prefix="clumsies-check-") as directory:
         root = Path(directory).resolve()
         if args.window:

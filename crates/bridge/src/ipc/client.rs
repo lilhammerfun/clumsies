@@ -4,7 +4,6 @@ use super::{
     Command, Duration, Envelope, PathBuf, Problem, Reply, env, home, io, platform, read, timeout,
     write,
 };
-use std::process::Stdio;
 
 #[derive(Clone)]
 pub struct Client {
@@ -81,18 +80,5 @@ impl Client {
 fn start() -> io::Result<()> {
     let daemon =
         env::current_exe()?.with_file_name(format!("clumsiesd{}", env::consts::EXE_SUFFIX));
-    let mut process = tokio::process::Command::new(daemon);
-    #[cfg(unix)]
-    process.process_group(0);
-    #[cfg(windows)]
-    process.creation_flags(0x08000000);
-    // It owns its process lifetime and instance lock, independent of the GUI
-    // or the short-lived host hook that first connected.
-    let _child = process
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(false)
-        .spawn()?;
-    Ok(())
+    platform::spawn_daemon(&daemon)
 }

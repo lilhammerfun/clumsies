@@ -7,6 +7,20 @@ use std::{
 };
 use tokio::net::{UnixListener, UnixStream};
 
+pub(super) fn spawn_daemon(daemon: &Path) -> io::Result<()> {
+    use std::process::Stdio;
+    // It owns its process lifetime and instance lock, independent of the GUI
+    // or the short-lived host hook that first connected.
+    let _child = tokio::process::Command::new(daemon)
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(false)
+        .spawn()?;
+    Ok(())
+}
+
 fn user() -> u32 {
     // SAFETY: geteuid takes no arguments, owns no pointers and cannot fail.
     unsafe { libc::geteuid() }

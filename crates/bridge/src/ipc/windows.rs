@@ -18,6 +18,45 @@ fn io_error(error: impl std::fmt::Display) -> io::Error {
     io::Error::other(error.to_string())
 }
 
+pub(super) fn spawn_daemon(daemon: &Path) -> io::Result<()> {
+    use std::{os::windows::ffi::OsStrExt, ptr};
+    use windows_sys::Win32::System::Threading::{
+        CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW,
+    };
+
+    // A long-lived daemon must not keep the calling hook's output pipes open.
+    // Redirecting stdio alone still passes other inheritable handles on Windows.
+    let path: Vec<_> = daemon.as_os_str().encode_wide().chain(Some(0)).collect();
+    let startup = STARTUPINFOW {
+        cb: size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut process = PROCESS_INFORMATION::default();
+    // SAFETY: The absolute sibling path is NUL terminated. The process uses the
+    // caller's environment, no inherited handles and no command-line arguments.
+    // On success both returned handles belong to this caller.
+    unsafe {
+        if CreateProcessW(
+            path.as_ptr(),
+            ptr::null_mut(),
+            ptr::null(),
+            ptr::null(),
+            0,
+            CREATE_NO_WINDOW,
+            ptr::null(),
+            ptr::null(),
+            &startup,
+            &mut process,
+        ) == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
+    Ok(())
+}
+
 fn current_sid() -> Result<String, io::Error> {
     // Token buffers use usize elements to preserve TOKEN_USER's pointer alignment.
     // SAFETY: TOKEN_USER is read from a correctly aligned process-token buffer.
