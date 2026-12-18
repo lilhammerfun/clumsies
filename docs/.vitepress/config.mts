@@ -19,7 +19,7 @@ function navigation(zh: boolean): DefaultTheme.Config {
         link("guides/projects", "Scope and relationships", "适用范围与关系"),
         link("guides/memory", "Correct and forget", "更正与遗忘"),
       ] },
-      { text: zh ? "开发与运维" : "Develop and operate", items: [
+      { text: zh ? "参考与排查" : "Reference", items: [
         link("architecture", "How memory works", "记忆如何工作"),
         link("reference/cli", "Command line", "命令行"),
         link("performance/observability-runbook", "Troubleshooting", "故障排查"),

@@ -22,7 +22,7 @@ Choose **更正** to change the preference and its guidance. For example, ask fo
 
 Choose **保存更正**. The next matching request uses the new version. Earlier versions appear under **版本记录**. The original conversation stays intact.
 
-![A corrected preference and its original wording](/correction.png)
+![The updated comparison preference](/correction.png)
 
 Check the project where the conversation took place against the one where the instruction applies. They can differ. See [Memory across projects](./projects).
 
