@@ -4,7 +4,7 @@ Install the desktop app and sign in to connect your agents. Memories can sync be
 
 ## Install the desktop app
 
-[Download the 0.21.1 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.1/SHA256SUMS) lists the expected checksums.
+[Download the 0.21.2 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.2/SHA256SUMS) lists the expected checksums.
 
 | System | Installation |
 | --- | --- |
@@ -12,7 +12,9 @@ Install the desktop app and sign in to connect your agents. Memories can sync be
 | Windows x64 | Run the EXE installer. Requires WebView2 and the [Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) |
 | Debian 13, x64 or ARM64 | Open the matching DEB in the system package installer and install its dependencies |
 
-The macOS build has no Apple notarization. The Windows installer is unsigned. Keep system protections enabled if installation is blocked. Checksums only confirm that the download matches the published file.
+This macOS preview has no Developer ID signature or Apple notarization. If macOS blocks the first launch, see [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445).
+
+The Windows installer is unsigned. Keep system protections enabled. A matching SHA-256 checksum only confirms that the file matches the published download.
 
 If you see **重启并继续** (Restart and continue), close any older Clumsies windows and select that button to restart the local service. The first time you open your library, Clumsies updates the local index and keeps your memories and original messages. Older versions cannot open the upgraded library.
 
