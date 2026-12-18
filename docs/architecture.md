@@ -1,135 +1,44 @@
----
-description: Understand Clumsies through its processes, data ownership, and read/write boundaries.
----
-# System architecture
+# How memory works
 
-Clumsies separates two responsibilities: **a developer's Mac saves proposals, synchronizes data, and runs retrieval; the organization's Server manages shared content and authorizes publication.** Desktop and agents use the same local background process, so their drafts come from the same local state.
+## Memory, sources and recall
 
-This page explains which processes handle a request, where data lives, who can change it, and why these boundaries exist. Start with [Meet Clumsies](/overview) if the product is new to you. Field-level detail belongs in [Core data structures](/data-model).
+Suppose you tell an agent “Glimpse uses SQLite as its database.” Later you ask how Glimpse stores data.
 
-## The system at a glance
+- **Memory.** The graph connects Glimpse and SQLite through a database relationship. This represents the agent’s understanding.
+- **Source.** Open the source to check the original conversation. It may contain a qualification such as “only in tests.”
+- **Recall.** Clumsies uses the question, relationships and scope to find applicable memories. A correction can change the answer. Browsing the graph does not reinforce a memory.
 
-```mermaid
-flowchart LR
-  subgraph Mac[macOS device]
-    Desktop -->|typed XPC| Daemon[Resident clumsiesd]
-    Host[Agent host] -->|MCP stdio| Proxy[Runtime proxy]
-    Proxy -->|typed XPC| Daemon
-    Daemon --> SQLite
-    Daemon --> Storage[Project storage]
-    Daemon --> Keychain
-  end
-  subgraph Org[Organization deployment]
-    Server[Rust Server] --> PostgreSQL
-  end
-  Daemon -->|Authenticated HTTPS| Server
-```
+## Before and after an answer
 
-The left boundary is the user's macOS device; the right is the organization's deployment. Sign-in, initial setup, and administrator recovery use separate paths described below.
+1. The host submits a visible message. The resident service deduplicates events and tries to associate feedback with a prior action. A stop request, a precise correction and an execution error have different outcomes.
+2. Recall resolves named entities and projects, checks directly applicable instructions and explores terms, evidence links and optional vector matches as needed. Results are rechecked against the live document, scope and permissions.
+3. The host receives excerpts and references. When recording is enabled, recall history tracks which versions were offered. The host must report actual adoption separately. A subsequent prompt can express feedback or start another task.
+4. Experiences accumulate evidence. The daemon updates the graph and indexes and runs sync and optional extraction in the background. Follow links from a conclusion back to an experience or in the opposite direction.
 
-| Component | What it is | Role in a deployment rollback checklist example |
+## Three representations
+
+| Form | Useful for | Limit |
 | --- | --- | --- |
-| Desktop | Native Swift macOS application | Display and edit the checklist, review differences, confirm publication |
-| Agent host | The application running a coding agent | Call the `memory` tool during a task |
-| Runtime proxy | A protocol-proxy process using the bundled `clumsiesd` | Convert MCP into typed local requests |
-| Resident daemon | Rust `clumsiesd`, managed by launchd | Persist drafts, synchronize, prepare effective content, run retrieval |
-| Server | Rust HTTP service using Axum | Authenticate, save shared Drafts/Reviews, publish transactionally, serve snapshots |
-| PostgreSQL | The Server's relational database | Persist members, published content, proposals, reviews, and version history |
+| Original | Checking exact words, actions and results | Retention, sync and quotation settings apply. A partial record proves only what was retained |
+| Episode summary | Finding a past goal, action, result and feedback | It links back to an available source. Released text cannot be reconstructed from the summary |
+| Knowledge | Checking facts about people, projects and technology or applying supported guidance | Conditions, counterexamples and corrections affect eligibility. General principles need independent evidence |
 
-The proxy and daemon use **one executable in the App bundle**, started in different modes. Ordinary startup runs the resident service; `mcp serve` runs the MCP proxy. Proxies do not open business databases, load models, or run synchronization workers.
+One local HawDB store holds records and graph links. Experiences link to observations, feedback points to evaluated actions and revisions link to supporting, contradictory or qualifying evidence. Indexes can be rebuilt. Cloud PostgreSQL stores accounts, versions, device progress and authorized data. Detailed retrieval timings remain local.
 
-## Why these layers exist
+## Projects, relationships and time
 
-**Closing a window should not stop background work.** An agent may still read or edit the checklist after Desktop closes. Keeping drafts and queues in the daemon makes edits independent of a window and gives Desktop and agents one synchronization and retrieval implementation.
+A statement binds a relation to participants and conditions. In “Orion uses HawDB to store personal memory”, Orion is the subject, HawDB is the technology and storing personal memory is the purpose. A project can also qualify an instruction. A conversation can take place in Dawn, mention other tools and assign an instruction to Orion. See [Memory across projects](./guides/projects).
 
-**Local editing and organization publication need different permissions and availability.** Saved edits must survive temporary network failure, but one Mac cannot declare its version official for the organization. The Server checks membership, draft versions, and the current published state.
+A local write or sync updates the document, names, aliases and role links in one HawDB transaction. Recall first matches the current question against the local vocabulary. A verified relationship can lead from a named participant to a project and then to related facts. This bounded second step does not carry instructions between projects. Retrieval checks evidence, version, time, conditions and exceptions before offering a result. It can return no matches.
 
-**A content snapshot and its search index have different responsibilities.** A published Commit is versioned content that must be verified. An index is a rebuildable structure derived from that content. Index failure must neither change published content nor make an outdated index appear current.
+“Orion uses Tauri” can coexist with “Orion uses HawDB”. A new declaration of Orion's primary database can instead end the previous database relationship. Valid time describes when a fact held. Recorded time describes when it was learned. Importing older evidence does not overrule a newer declaration. The local path uses the event time when available and otherwise the time of receipt. The [command line](./reference/cli) can query both dimensions.
 
-## Where data lives
+## When recall can expand
 
-Local state includes both unsynchronized edits and rebuildable caches. They must not be cleared indiscriminately.
+The initial allowance is at most 40 ms with a default ceiling of 300 ms. If the user rejects the result of the same task and the reason remains unresolved, a subsequent lookup can expand to 120 ms and then to 300 ms after another rejection. Sufficient evidence ends a search early. A routine follow-up does not raise the allowance. This caps local retrieval work. Generation, synchronization and model startup have their own timing.
 
-| Location | Contents | Ownership and durability |
-| --- | --- | --- |
-| Server PostgreSQL | Organizations/Projects, members, published Memory, Drafts/Reviews, Blob/Tree/Commit/Ref, audit | Shared server state; the Org and Project Refs identify their published versions |
-| Central daemon SQLite | Project bindings, local drafts and operation queues, cached objects/Refs, retrieval history | Includes edits that may not have reached the Server; not a disposable cache |
-| Project Local Storage | Verified Commit file snapshots and Effective Memory search indexes | Rebuildable derived data, managed per Project |
-| macOS Keychain | Server access/refresh token pair | Credentials stored separately from content and SQLite |
-| Daemon model cache | Embedding and reranker model files | Local retrieval dependencies shared across Projects |
+With permission, SystemOne can classify feedback and its intensity. When unavailable or uncertain, the service uses conservative local rules and may leave attribution unknown. External extraction proposes inferences. Automatic activation requires support from at least two independent experiences. An explicit user instruction can take effect directly.
 
-Users may choose a custom Project Local Storage location. The Server never receives that local path or macOS bookmark. A move builds and verifies the destination before switching its registration; existing reads finish before old storage is cleaned up. See [Local runtime](/runtime).
+## When automatic release is possible
 
-## From published content to an agent's view
-
-Suppose an organization publishes a deployment rollback checklist and a Project selects it.
-
-1. The **Organization Ref** points to the organization's current Commit. A Ref is a movable head pointer; a Commit is an immutable snapshot.
-2. A **Project selection** contains Memory IDs. The Server produces the Project's Commit and Ref from selected Org content and Project-owned Memory, using explicit adaptations to resolve source precedence. This is a projection, not a separate authority for publishing organization content.
-3. The daemon downloads that Project Commit, validates its Tree, Blobs, paths, and ownership, then installs a local file snapshot called a generation.
-4. Resources without active drafts use the installed projection. For a resource with a draft, the daemon computes the full result from **that draft's Base snapshot + operations**, then overlays it onto the resource. This produces **Effective Memory**.
-5. `activate` searches an index matching the effective content hash; `load` reads complete current resources by ID or path.
-
-A creation Draft may have no existing resource, and its Base can be absent when the Organization has no snapshot yet. When upstream content changes, an existing Draft Base does not silently move. Otherwise the same operations might apply to different text. The system reports `behind` and uses three-way comparison. Clean results reconcile automatically; conflicts preserve the proposal and notify its author.
-
-Each read uses an identifiable snapshot, but content can change between separate calls. Reload before editing and supply the returned `content_hash`; an earlier search is not a guarantee about the content at write time. See [Data structures](/data-model) for the different version fields.
-
-## The boundaries of one edit
-
-| Stage | Request and processing | What success proves |
-| --- | --- | --- |
-| Local save | Desktop or MCP → daemon; a SQLite transaction writes operations and the sync queue | This device has saved the edit |
-| Synchronization | daemon → Server HTTP; create/reuse a draft, append operations, pull changes | The Server has saved a shared proposal |
-| Review submission | Desktop → daemon → Server; ordered drafts, versions, and required reconciliation candidates | The draft set has entered review |
-| Publication | Desktop Approve calls merge; the Server checks roles, Review/Draft state, and Ref in a transaction | One result Commit contains the set; the publication owner’s Ref advances |
-| Read readiness | The Server refreshes affected Project projections; the daemon downloads, verifies, installs, and prepares an index | This device can answer using the new version |
-
-A standalone HTTP `approved` decision does not publish. Desktop's current Approve action uses the merge route to publish. The Server can merge an `open` or `approved` Review. See [Domain interfaces](/reference/domain-api) and [End-to-end flows](/flows).
-
-Local save, upload, Commit download, index preparation, and page rendering have separate completion conditions. A successful submission followed by a loading page needs measurements at those boundaries; one HTTP `200` does not establish readiness of the entire operation.
-
-## Domains inside the Server
-
-These are modules in one Server process, not separately deployed microservices.
-
-| Domain | Question it answers | Source directory |
-| --- | --- | --- |
-| Installation | How is initial configuration completed and authorized? | `installation/` |
-| Auth | Who is the user, and is the session valid? | `auth/` |
-| Organization | What are the members, roles, and Project permissions? | `organization/` |
-| Memory | What are the published content, selections, Bundles, and snapshots? | `memory/` |
-| Changes | How are drafts synchronized, reconciled, reviewed, and published? | `changes/` |
-
-These directories live under `crates/server/src/`. HTTP code translates requests and responses; service/storage code implements use cases, authorization, and PostgreSQL transactions. `http.rs` assembles the routes. See [Codebase map](/repos) to navigate by operation.
-
-## Identity and trust boundaries
-
-- **Sign-in:** Desktop opens the organization's OIDC identity provider in a system browser. The Server verifies identity. Desktop exchanges the authorization code and passes the token pair to the daemon over XPC for Keychain storage. The daemon adds bearer credentials to normal Server requests.
-- **Project binding:** The daemon resolves the longest bound ancestor of the current directory within the normalized Server authority. Managed agent proxies recheck binding and runtime identity to avoid using a Project after its directory is rebound.
-- **Publication:** Project members can propose and submit edits; Organization owners/admins decide publication. Role checks do not replace version or `If-Match` concurrency checks.
-- **Local diagnostics:** Retrieval history and host Activity projections remain on the device. They are distinct from Draft content synchronized to the Server.
-
-Initial setup and administrator recovery when the daemon is unavailable use restricted direct HTTPS requests from Desktop to the trusted Server origin. These are exceptions to the diagram's normal data path. Admin APIs use bearer authentication; setup cookies/CSRF do not form a general browser administration session. See [Authentication and sessions](/reference/auth).
-
-## What failures preserve
-
-| Failure | State preserved and recovery principle |
-| --- | --- |
-| Draft upload fails | Operations committed locally remain queued; repair connectivity or sign-in and retry |
-| Upstream, candidate, or version changes | Reject stale submission/merge; reread, compare, and confirm without overwriting concurrent publication |
-| Commit download or validation fails | Do not install a partial generation or advance its local Ref |
-| Index does not match effective content | Report preparation/failure rather than answering from the wrong index |
-| Custom storage volume is unavailable | Report unavailable storage; drafts and queues remain in central SQLite |
-| Agent proxy and resident versions differ | Return an explicit runtime mismatch; restart the relevant processes after updating |
-
-See [Troubleshooting](/guides/troubleshooting). Commit downloads currently transfer a full payload rather than incremental objects, and the local runtime uses macOS launchd/XPC. Field compatibility and implementation gaps are documented in [Data structures](/data-model), [HTTP contracts](/reference/http-api), and the relevant subsystem pages.
-
-## Continue into the implementation
-
-- [Server route assembly](https://github.com/lilhammerfun/clumsies/blob/5d038ffb0ad6e170680618a8fcd0e1ff3d760f77/crates/server/src/http.rs): interfaces and authentication groups.
-- [Daemon startup](https://github.com/lilhammerfun/clumsies/blob/5d038ffb0ad6e170680618a8fcd0e1ff3d760f77/crates/clumsiesd/src/main.rs): resident/proxy modes and background workers.
-- [Draft synchronization](https://github.com/lilhammerfun/clumsies/blob/5d038ffb0ad6e170680618a8fcd0e1ff3d760f77/crates/clumsiesd/src/draft.rs), [Commit installation](https://github.com/lilhammerfun/clumsies/blob/5d038ffb0ad6e170680618a8fcd0e1ff3d760f77/crates/clumsiesd/src/commit_sync.rs), and [effective-content overlay](https://github.com/lilhammerfun/clumsies/blob/5d038ffb0ad6e170680618a8fcd0e1ff3d760f77/crates/clumsiesd/src/search/overlay.rs): three separate processing stages.
-- Next: [Core data structures](/data-model), connecting the diagram's names to objects, fields, and relationships.
-
-
-Server resources live under `crates/server/src/app/`. Each resource contains its routes, handlers, DTOs, operations, persistence and models as needed. Resource-owned clients remain inside the resource; shared database infrastructure lives in `infra/` and explicit maintenance commands in `maintenance/`. See [Server source organization](https://github.com/lilhammerfun/clumsies/blob/main/crates/server/README.md) for the dependency boundaries and validation commands.
+Automatic release requires opt-in. For the same version, form and maximum budget, the past 30 days must include misses at the limit on at least three UTC dates with at least two distinct cues and no successful route. A successful sync within five minutes must also confirm a single device. Active explicit instructions and protected content are excluded. A missing original, disabled recall, model failure or incomplete evidence cannot justify removal. Each form is evaluated independently. Raising the limit cannot restore released content.

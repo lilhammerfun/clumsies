@@ -1,51 +1,40 @@
----
-title: Quickstart
-description: Select team knowledge, use it with Codex, propose an update, and publish it through human review.
-prev: false
-next:
-  text: Create a project
-  link: /quickstart/create-project
----
-# Use and update team Memory with Codex
+# Install Clumsies and create a memory
 
-This tutorial follows an existing **Deployment rollback checklist** at `deployment-rollback.md`. You will select it for a **Payments** project, let Codex use it in `clumsies-demo`, ask Codex to propose an improvement, and publish the proposal through human review.
+Install the desktop app and sign in to connect your agents. Memories can sync between your devices. Original conversations stay on this device by default. The desktop interface is currently in Chinese.
 
-The final check happens back in Codex: read the Memory again and confirm that the published change is present.
+## Install the desktop app
 
-## Before you start
+[Download the 0.21.1 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.1/SHA256SUMS) lists the expected checksums.
 
-**WIP:** check [Get the App](/quickstart/install) for current availability, then [Connect to your organization](/quickstart/connect). Installation and sign-in come before the five tutorial steps.
-
-You need a signed-in organization account, a practice repository named `clumsies-demo`, and Codex. Project creation covers repository binding; the Codex page explains how the managed integration supplies Memory to a task.
-
-The organization must already have a published `deployment-rollback.md`. It is an example used by these docs, **not built-in sample content**. If the organization has no suitable Memory, complete [step 1: create a Project](/quickstart/create-project), then follow [Create and publish a Memory](/guides/create-memory) with an authorized reviewer before continuing to step 2. Selecting an existing Memory adds its reference to the Project; it does not make a separate editable copy.
-
-## Who does each part?
-
-| Operation | Required role |
+| System | Installation |
 | --- | --- |
-| Create a Project | An organization member; the creator becomes its Project admin |
-| Select organization Memory for the Project | A Project admin or an organization owner/admin |
-| Publish a Review | An organization owner/admin |
+| macOS 12 or later, Apple silicon | Open the DMG and drag Clumsies into Applications. Intel Macs are unsupported |
+| Windows x64 | Run the EXE installer. Requires WebView2 and the [Visual C++ x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) |
+| Debian 13, x64 or ARM64 | Open the matching DEB in the system package installer and install its dependencies |
 
-If another person will publish the Review, arrange that handoff before the final step. Working in Codex does not grant additional organization permissions.
+The macOS build has no Apple notarization. The Windows installer is unsigned. Keep system protections enabled if installation is blocked. Checksums only confirm that the download matches the published file.
 
-## Follow these five steps
+If you see **重启并继续** (Restart and continue), close any older Clumsies windows and select that button to restart the local service. The first time you open your library, Clumsies updates the local index and keeps your memories and original messages. Older versions cannot open the upgraded library.
 
-| Step | What you do | Result to check |
-| --- | --- | --- |
-| 1. [Create a project](/quickstart/create-project) | Create Payments and bind `clumsies-demo` | The repository is associated with the intended Project |
-| 2. [Select Memory](/quickstart/select-memory) | Select the existing organization checklist | The Project includes the shared document |
-| 3. [Use it with Codex](/quickstart/use-with-agent) | Start a task that needs the checklist | Codex retrieves and reads the relevant Memory |
-| 4. [Ask Codex to propose an update](/quickstart/update-memory) | Explicitly request a change to that Memory | A Draft contains the proposed edit; the organization version is unchanged |
-| 5. [Review and publish](/quickstart/review-and-publish) | A person submits Review, an authorized reviewer publishes, then Codex reads again | The shared version contains the change and Codex can retrieve it |
+## Create a personal library
 
-Codex handles retrieval and reading as part of the task. You do not need to write MCP requests to follow this tutorial. A normal coding request also does not authorize changing team Memory; step 4 makes that instruction explicit.
+Open Clumsies and choose a sign-in method. The first successful sign-in creates an empty personal library.
 
-`deployment-rollback.md` is a Memory path, not a file to copy into the practice repository. Keep the same Project, repository, and Memory throughout the tutorial.
+- **Email**. Enter your address, select **发送验证码** (send code), enter the six digits and select **登录** (sign in).
+- **Google or GitHub**. Choose the provider, authorize in the browser on this computer and return to Clumsies.
 
-## What you should understand afterward
+Use the same method each time. Signing in with an email code and with Google opens separate libraries even if the addresses match.
 
-You should be able to explain why selecting Memory does not copy it, why a saved Draft is not yet a shared update, and why publication requires a person's Review decision. For the design behind these actions, continue with [End-to-end flows](/flows) and [Core data structures](/data-model).
+## Teach a preference
 
-Begin with [Create a project](/quickstart/create-project). For a single recurring task, use [Task guides](/guides/).
+1. Choose **开始接入** in an empty library or open **设置 → 接入与导入** in the upper right. [Connect Codex or Claude Code](../guides/agent-runtime).
+2. In a project, say “In this project, always use a table first when comparing options.” In Clumsies, choose **筛选记忆 → 偏好与要求** (preferences and instructions) at the top of the window. Open the new preference and expand **来源** (source) to read your original message.
+3. Stay in the same project and start another conversation in the connected app. Ask it to compare local and cloud backups. Choose **筛选记忆 → 对话** (conversations), select the new request and expand **检索记录** (recall history). This shows what Clumsies offered. Check the answer to see how the agent used it.
+
+## Correct the result
+
+Open the preference and choose **更正** (edit). Ask the agent to explain constraints before presenting the table. Review the guidance, scope and project (**适用项目**), then choose **保存更正**. Future matches use the new version. You can still see the earlier version in **版本记录** and read the original message under **来源**. For facts shared across projects, see [Memory across projects](../guides/projects).
+
+## Use a second computer
+
+Sign in with the same method and account on both devices. Enable **设置 → 账号与同步 → 同步个人记忆** and authorize agents separately on the new device. [Check synchronization](../server).

@@ -1,108 +1,91 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Clumsies — The Collaborative Memory Platform for Agent Coding</title>
-  <meta name="description" content="Clumsies is the collaborative memory platform for agent coding. Keep rules, constraints, and project context outside any single agent runtime, keep local drafts automatic, and publish changes through review.">
-  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/assets/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="/assets/site.css">
-</head>
-<body>
-  <header class="nav">
-    <a class="brand" href="/">
-      <img class="brand-mark" src="/assets/logo.png" width="22" height="22" alt="">
-      <span>clumsies</span>
-    </a>
-    <nav class="nav-links">
-      <a href="https://docs.clumsies.ai">Documentation</a>
-      <a href="https://github.com/lilhammerfun/clumsies/releases">Download</a>
-      <a href="https://github.com/lilhammerfun/clumsies">GitHub</a>
-    </nav>
-  </header>
-
-  <main>
-    <section class="hero">
-      <div class="hero-logo-wrap">
-        <img class="hero-logo" src="/assets/logo.png" width="64" height="64" alt="Clumsies">
-      </div>
-      <p class="eyebrow">The Collaborative Memory Platform for Agent Coding</p>
-      <h1>Give your agents a <span class="accent">memory</span> that belongs to the team.</h1>
-      <p class="hero-sub">
-        Clumsies keeps the architectural rules, constraints, and project context that shape
-        how agents write code outside any single agent runtime — reviewed, versioned, and shared across your engineering team.
-      </p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/lilhammerfun/clumsies/releases">Download for macOS</a>
-        <a class="btn btn-secondary" href="https://github.com/lilhammerfun/clumsies/releases">Linux</a>
-        <a class="btn btn-secondary" href="https://github.com/lilhammerfun/clumsies/releases">Windows</a>
-        <a class="btn btn-secondary" href="https://docs.clumsies.ai">Read Documentation</a>
-        <a class="btn btn-secondary" href="https://github.com/lilhammerfun/clumsies">View on GitHub</a>
-      </div>
-    </section>
-
-    <section class="features">
-      <div class="feature">
-        <div class="feature-head">
-          <img class="feature-icon" src="/assets/logo.png" width="20" height="20" alt="">
-          <h3>Memory as a Team Asset</h3>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Clumsies — 智能体的长期记忆</title>
+    <meta name="description" content="Clumsies 是为智能体设计的开源长期记忆系统，适用于 macOS、Windows 和 Linux。">
+    <meta name="theme-color" content="#111110">
+    <meta property="og:title" content="Clumsies — Long-term memory for AI agents">
+    <meta property="og:description" content="Clumsies is an open-source long-term memory system for AI agents on macOS, Windows and Linux.">
+    <meta property="og:image" content="https://clumsies.ai/assets/desktop.png?v=0.21.1">
+    <link rel="canonical" href="https://clumsies.ai/">
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="/assets/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
+    <link rel="stylesheet" href="/assets/brand.css?v=0.21.1">
+    <link rel="stylesheet" href="/assets/site.css?v=0.21.1-11">
+    <script type="module" src="/assets/site.js?v=0.21.1-6"></script>
+  </head>
+  <body id="top">
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+      <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6.5 5H19v12.5"/></symbol>
+    </svg>
+    <a href="#main" class="skip" data-en="Skip to content">跳到正文</a>
+    <header class="frame">
+      <a class="brand" href="#top" aria-label="Clumsies 首页" data-en-label="Clumsies home">
+        <img src="/assets/mark.svg" width="31" height="31" alt="">Clumsies
+      </a>
+      <nav aria-label="主导航" data-en-label="Main navigation">
+        <a data-guide href="https://docs.clumsies.ai/personal/zh/" data-en="Guide">使用指南</a>
+        <a href="https://github.com/lilhammerfun/clumsies">GitHub <svg aria-hidden="true"><use href="#external"/></svg></a>
+        <a id="language" href="?lang=en" lang="en" aria-label="English" hidden>EN</a>
+      </nav>
+    </header>
+    <main id="main">
+      <section class="intro" aria-labelledby="headline">
+        <div class="woodcut" aria-hidden="true"><img src="/assets/growth.webp" width="2020" height="2020" fetchpriority="high" alt=""></div>
+        <div class="frame">
+          <div class="heading">
+            <h1 id="headline" data-en="Long-term memory for AI agents">智能体的长期记忆</h1>
+            <p data-en="For macOS, Windows and Linux">支持 macOS、Windows 和 Linux</p>
+            <a id="primary" href="#downloads"><span data-en="Download Clumsies">下载 Clumsies</span><svg aria-hidden="true"><use href="#down"/></svg></a>
+          </div>
         </div>
-        <p>Rules, workflows, and project context are unified into Markdown-backed Memory objects with semantic descriptions and Org/Project scopes — not fragmented prompt files.</p>
-      </div>
+      </section>
 
-      <div class="feature">
-        <div class="feature-head">
-          <img class="feature-icon" src="/assets/logo.png" width="20" height="20" alt="">
-          <h3>Peer-Reviewed Authority</h3>
+      <section class="frame memory" aria-label="记忆与遗忘" data-en-label="Memory and forgetting">
+        <div>
+          <h2 data-en="Memory">记忆</h2>
+          <p class="lead" data-en="Learn from experience.">从经历中学习。</p>
+          <p data-en="Clumsies learns your habits from conversations and feedback.">Clumsies 从对话和反馈中识别你的习惯。</p>
         </div>
-        <p>Drafts become authoritative truth only through team review and a Git-semantic Commit that advances the organization or project Ref.</p>
-      </div>
-
-      <div class="feature">
-        <div class="feature-head">
-          <img class="feature-icon" src="/assets/logo.png" width="20" height="20" alt="">
-          <h3>Precision Activation</h3>
+        <div>
+          <h2 data-en="Forgetting">遗忘</h2>
+          <p class="lead" data-en="Keep the lesson.">经验可以比原话留得更久。</p>
+          <p data-en="Remove the original text while keeping the summary and memories.">仅删除原文，保留摘要和记忆。</p>
         </div>
-        <p>Hybrid BM25, vector search, RRF fusion, and cross-encoder reranking activate task-relevant fragments on demand without flooding context budgets.</p>
-      </div>
+      </section>
+    </main>
+    <footer class="frame">
+      <span>© 2026 Clumsies</span>
+      <a data-guide href="https://docs.clumsies.ai/personal/zh/guides/memory" data-en="Memory and privacy">记忆与隐私</a>
+    </footer>
 
-      <div class="feature">
-        <div class="feature-head">
-          <img class="feature-icon" src="/assets/logo.png" width="20" height="20" alt="">
-          <h3>Human-Reviewed Memory</h3>
+    <dialog id="downloads" aria-labelledby="download-title">
+      <div class="chooser">
+        <h2 id="download-title" data-en="Download Clumsies">下载 Clumsies</h2>
+        <p class="version" data-en="0.21.1 preview (Chinese interface)">0.21.1 预览版</p>
+        <form method="dialog">
+          <button aria-label="关闭" data-en-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M5 19 19 5"/></svg></button>
+        </form>
+        <a data-os="mac" href="/downloads/0.21.1/Clumsies_0.21.1_aarch64.dmg" download>
+          <strong>macOS 12+</strong><span data-en="Apple silicon">Apple 芯片</span><svg aria-hidden="true"><use href="#down"/></svg>
+        </a>
+        <a data-os="windows" href="/downloads/0.21.1/Clumsies_0.21.1_x64-setup.exe" download>
+          <strong>Windows</strong><span>x64</span><svg aria-hidden="true"><use href="#down"/></svg>
+        </a>
+        <a data-os="linux-x64" href="/downloads/0.21.1/Clumsies_0.21.1_amd64.deb" download>
+          <strong>Linux</strong><span>Debian 13 (x64)</span><svg aria-hidden="true"><use href="#down"/></svg>
+        </a>
+        <a data-os="linux-arm" href="/downloads/0.21.1/Clumsies_0.21.1_arm64.deb" download>
+          <strong>Linux</strong><span>Debian 13 (ARM64)</span><svg aria-hidden="true"><use href="#down"/></svg>
+        </a>
+        <div class="support">
+          <a data-guide href="https://docs.clumsies.ai/personal/zh/quickstart/" data-en="Installation guide">安装说明</a>
+          <a href="/downloads/0.21.1/SHA256SUMS" download data-en="SHA-256 checksums">SHA-256 校验文件</a>
         </div>
-        <p>Agents propose Memory changes as Drafts; human review controls what becomes shared organizational knowledge.</p>
       </div>
-
-      <div class="feature">
-        <div class="feature-head">
-          <img class="feature-icon" src="/assets/logo.png" width="20" height="20" alt="">
-          <h3>Multi-Host Adapters</h3>
-        </div>
-        <p>Google Antigravity, Claude Code, OpenAI Codex, opencode, and DeepSeek Harness share one App-bundled Rust daemon with zero thin-skill pollution.</p>
-      </div>
-
-      <div class="feature">
-        <div class="feature-head">
-          <img class="feature-icon" src="/assets/logo.png" width="20" height="20" alt="">
-          <h3>Self-Hosted Authority</h3>
-        </div>
-        <p>Run the Rust authority service and PostgreSQL in your own infrastructure with organization OIDC and local-first XPC speed.</p>
-      </div>
-    </section>
-  </main>
-
-  <footer class="footer">
-    <span class="footer-brand">
-      <img class="brand-mark" src="/assets/logo.png" width="16" height="16" alt="">
-      © 2026 Clumsies Lab
-    </span>
-    <span class="footer-links">
-      <a href="https://docs.clumsies.ai">Documentation</a>
-      <a href="https://github.com/lilhammerfun/clumsies/releases">Releases</a>
-      <a href="https://github.com/lilhammerfun/clumsies">GitHub</a>
-    </span>
-  </footer>
-</body>
+    </dialog>
+  </body>
 </html>

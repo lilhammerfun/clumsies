@@ -1,46 +1,31 @@
----
-title: Start with Clumsies
-description: Find a reading route for using Clumsies, understanding its design, or developing and operating it.
----
-# Start with Clumsies
+# Clumsies
 
-Clumsies gives a team a shared collection of **Memory**: reusable knowledge that coding agents can find and use. A Project selects the knowledge relevant to its work. Proposed edits become Drafts, and people review and publish them before the shared version changes. [阅读中文文档](/zh/).
+Clumsies gives AI agents long-term memory. From conversations you choose to share, it keeps track of people, things, their relationships and your instructions. When you ask a question, Clumsies can bring relevant memories into the conversation.
 
-Choose a route below. You can learn the design without installing the App, or try the workflow and return to the explanations as questions arise.
+[Install and sign in](./quickstart/) · [Connect an agent](./guides/agent-runtime)
 
-## Use Clumsies with your team
+## Find a memory in the graph
 
-Start with the [quickstart](/quickstart/). Create a project, select an existing organization Memory, let Codex use it, explicitly request a change, and review and publish that change.
+Press `⌘ K` or `Ctrl K` and enter a name, alias or phrase. Select a result with the arrow keys and press Enter to locate it. Search covers memories beyond the current view. The desktop interface is in Chinese.
 
-**Result:** Codex uses the knowledge selected for your project, and you can tell a saved proposal from a published team update. The tutorial follows Payments, the practice repository `clumsies-demo`, and `deployment-rollback.md`.
+![Objects and relationships in the memory graph](/space.png)
 
-Already working in a project? Open [Task guides](/guides/) to select just the task you need.
+Take the example “Glimpse uses Tauri.”
 
-## Understand the design
+- **Select Tauri** to see its connections. Follow the lines to find other projects that use it.
+- **Select the line labeled 使用 (uses)** to inspect the relationship. Expand the source in the right panel to check the original wording. Select **打开对话** to read the surrounding conversation.
+- **Drag a node** to reposition it, drag the canvas to pan, or scroll to zoom. Lines represent relationships. Two nodes can sit close together without sharing a connection.
 
-This route is for a reader who wants to understand how the project is built. Begin with [Meet Clumsies](/overview), then follow:
+## Check an answer
 
-| Read | Question it answers |
-| --- | --- |
-| [System architecture](/architecture) | What do the App, local daemon, Server, and agent integration each own? |
-| [Core data structures](/data-model) | How are Memory, Draft, Review, and versions represented and connected? |
-| [End-to-end flows](/flows) | How does data move through retrieval, local edits, synchronization, and publication? |
-| [Domain interfaces](/reference/domain-api) | Which boundary does an operation cross, and which interface handles it? |
+The graph shows what the agent understood. If you said “We use SQLite only for testing” and the memory omits “only for testing,” [correct the memory](./guides/memory). The original message stays intact.
 
-**Result:** You can explain where data lives, which version a reader sees, and why saving, synchronizing, and publishing are different outcomes. Use the [Glossary](/glossary) for unfamiliar terms; subsystem details remain available in the sidebar.
+If the memory looks right, open **筛选记忆 → 对话** (Filter → Conversations), select the question and expand **检索记录** (recall history). Check what Clumsies supplied, then compare it with the answer and any usage report to see what the agent used.
 
-## Integrate, operate, or develop Clumsies
+## Manage your library
 
-Choose the part of the system you are responsible for:
-
-| Your work | Reading route | Expected result |
-| --- | --- | --- |
-| Build an integration | [Domain interfaces](/reference/domain-api) → [MCP](/mcp) or [HTTP](/reference/http-api) | Find the right operation, inputs, permissions, and error handling |
-| Operate a team service | [Deployment](/guides/deploy-for-an-org) → [Authentication](/reference/auth) → [Troubleshooting](/guides/troubleshooting) | Configure access and locate the cause of an operational problem |
-| Change the implementation | [Codebase map](/repos) → [Development workflow](/guides/development-workflow) | Find the relevant code and run an isolated development instance |
-
-The [reference index](/reference/) is for looking up contracts. The [task guides](/guides/) are for completing a specific job. Historical designs and dated performance evidence are under Development and maintenance.
-
-## Before using the App
-
-**WIP:** the native App is still in development. Check [Get the App](/quickstart/install) for current availability, then [Connect to your organization](/quickstart/connect). Installation and sign-in are preparation for the tutorial; they are not required for reading the design documentation.
+- [Sync memories to another computer](./server)
+- [Limit when an instruction applies](./guides/projects)
+- [Keep a summary, delete a transcript or revoke an instruction](./guides/memory)
+- [Understand how feedback affects recall](./architecture)
+- [Troubleshoot missing memories and sync issues](./performance/observability-runbook)

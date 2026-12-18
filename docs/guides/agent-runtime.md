@@ -1,55 +1,57 @@
-# Connect a coding agent
+# Connect an agent
 
-For Windows/Linux, use [CLI Agent setup](/guides/cli-commands): enable the host with `clumsies agent enable`, bind the working directory, and reconnect the host. The App steps below apply to macOS.
+Sign in and open **设置 → 接入与导入** on a device you control. Authorization belongs to one account on one device. Enable each host separately on another machine.
 
-Use this guide to enable or repair an agent integration on your Mac. To try the complete workflow with Codex, follow [Use project Memory in Codex](/quickstart/use-with-agent).
+## Use live conversations
 
-An integration makes the Clumsies tools available to the agent. A repository binding determines which Project those tools can access. You need both.
+1. Choose **接入** beside Codex or Claude Code. Review the target file and select **允许接入**.
+2. Open `/hooks` in Codex or check your Claude Code hooks. Inspect the paths for `SessionStart`, `UserPromptSubmit`, `PostToolUse` and `Stop`. Only trust the verified local `clumsies hook` commands when prompted. Start a new session. Some Codex versions also support `Interrupt`. Host trust and local authorization are separate steps.
+3. State a preference for this project. Check the prompt under **筛选记忆 → 对话** (conversations). Ask a related question in another session in the same project and check **检索记录** (recall history) to see the offered memories.
+4. Use **重连** and review the hooks again if you move the installation or an older connection lacks `SessionStart`. Choose **断开** to remove the integration. [Manage existing memories](./memory) separately.
 
-## Before you start
+| Host | Default file | Root override |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/hooks/) | `~/.codex/hooks.json` | `CODEX_HOME` |
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` | `CLAUDE_CONFIG_DIR` |
 
-- Open Clumsies and sign in to your organization.
-- Install the agent host you want to use. The Codex integration requires the macOS Codex App.
-- [Bind your repository to a Project](/quickstart/create-project), then [select its organization Memory](/quickstart/select-memory).
+Clumsies preserves unrelated settings. With recall enabled, the host calls the local service through `UserPromptSubmit`. The service checks the account, permissions and applicability of each match. The host receives relevant memories in `additionalContext` before the first model request of the turn. This works without a plugin, a skill or an MCP server. The conversation can continue if the hook is unavailable.
 
-## Enable the integration
+With recording enabled, consecutive prompts in the same session can refer back to an unchanged preference by its revision. A `SessionStart` event on resume or compaction clears those references. The next matching prompt receives the text again. Previously supplied text can remain in the host's conversation history.
 
-Open **Settings → Agents**. Under **Agents on This Mac**, enable the hosts you use. Clumsies installs each integration for your macOS user; you do not install it again for every Project.
+When recording is allowed, Clumsies saves tool status and the visible final answer if the host supplies them. Whether the agent used a memory requires separate evidence.
 
-On first launch, the **Connect Your Agents** screen offers the same choice, with Codex selected by default. Choose **Install and Continue**, or **Set Up Later** to return through Settings.
+See [Memory across projects](./projects) for project identity and instruction scope.
 
-For Codex, look for **Plugin installed and enabled**. If it says **Will install when Codex is available**, install the Codex App first. If it says **Plugin needs repair** or **Plugin not installed**, choose **Repair Selected Integrations** and check the status again.
+## Import a file
 
-## Start a fresh task
+Choose **设置 → 接入与导入 → 导入会话** and select one Codex or Claude Code JSONL transcript. Review retention, summary sync and external analysis before continuing. Only tool names and status are imported from tool records. Arguments, output and hidden reasoning are skipped. Text quoted directly in prompts and visible answers remains part of the conversation. The report counts imported, repeated, skipped, invalid and partial entries. You can retry an interrupted import. A recognized duplicate does not add independent evidence. Importing a transcript never executes its historical tasks.
 
-After installing or updating the Codex plugin, restart Codex and start a new task from the bound repository. Existing tasks keep their previous plugin snapshot.
+## Optional lookups and feedback
 
-Activity reads Codex and DSH session logs and links Memory activations to local retrieval history. It does not require lifecycle hooks.
+Live conversations work through hooks. For separate source lookups or usage reports via MCP, authorize Codex first. Put `clumsies` on its PATH and keep `clumsiesd` alongside it. The example below is for MCP clients that accept JSON configuration.
 
-Clumsies checks the task's directory at startup and on every tool call. An unbound directory cannot use the Project merely selected in the App. Git worktrees can resolve through the main checkout's binding. The MCP connection keeps its startup directory; a shell `cd` does not retarget it. See [Workspace binding](/guides/workspace-binding) for routing and upgrade details.
+```json
+{"mcpServers":{"clumsies":{"command":"clumsies","args":["mcp","--host","codex"]}}}
+```
 
-## Verify the connection
+`memory_recall` finds evidence, `memory_observe` records visible events, `memory_adopt` reports actual use and `memory_learn` proposes an inference grounded in observations. These tools cannot change permissions, erase experiences or claim that the user explicitly stated an inference.
 
-Ask the agent a concrete question about a document selected for the Project. Check the actual Clumsies **memory** tool result for the document's path and relevant content.
+## Configure optional analysis
 
-The integration instructs Codex to retrieve relevant context at the start of substantive work. If no retrieval occurs, explicitly ask it to use Clumsies, then inspect the tool call. A statement that it “used memory” is not sufficient evidence. The [Codex tutorial](/quickstart/use-with-agent) provides an example and expected results.
+Local rules can recognize some explicit instructions, feedback and facts, such as who develops a project and which technologies it uses. To find similar wording locally, turn on **设置 → 检索与保留 → 按意思查找记忆**. The initial model download is about 412 MiB. Embedding and reranking run on this computer.
 
-The first use downloads local search models and prepares the Project index. While preparation is in progress, retrieval can return `search_model_preparing`; allow preparation to finish, then retry. Models are cached locally for later use.
+For feedback classification or inference across experiences, configure either or both services below. Review how each provider handles personal data first.
 
-## If the connection fails
+| Service | Environment of the local daemon | Data the service may receive |
+| --- | --- | --- |
+| SystemOne | `CLUMSIES_SYSTEMONE_URL` for an endpoint accepting Choice and Score, optional `CLUMSIES_SYSTEMONE_API_KEY` | Excerpts from the goal, previous action, observed and expected results and the reply. Local rules handle inconclusive responses |
+| Fact extraction | `CLUMSIES_EXTRACTOR_URL` for a Chat Completions endpoint, `CLUMSIES_EXTRACTOR_MODEL` for a model supporting JSON output, optional `CLUMSIES_EXTRACTOR_API_KEY` | An authorized user message and excerpts from up to two related experiences, including source identifiers, event times and summaries of goals, actions and results |
 
-| What you see | What to check |
-| --- | --- |
-| No Clumsies tool in a Codex task | Check the plugin status, restart Codex, and create a new task. |
-| Repository is not bound | Bind the actual directory used by this task to the intended Project. |
-| Runtime version mismatch after an update | Update Clumsies and reconnect its Agent integration; restart the host if reconnection is unavailable. Matching protocol revisions allow different builds; incompatible requests are rejected before execution. |
-| Retrieval is preparing or a document is missing | Check model preparation, synchronization, and the Project's selected Memory. |
-| Retrieval works but activity records are absent | Check that the bound workspace has a supported Codex or DSH session log containing a Clumsies activation. |
+Background extraction first identifies entities and possible preferences. If at least two entity names match the current user message, the service rechecks permission and evidence versions before submitting the current excerpt, entity names, types and a reference time to extract relationships. This request omits checkout paths and repository fingerprints as metadata. Each request has a 60-second timeout. The prompt hook does not wait for extraction.
 
-If a failure persists, use [Troubleshooting](/guides/troubleshooting) to collect the relevant diagnostics.
+1. Close the desktop window and run `clumsies stop`. Set the variables for the process that starts `clumsiesd`. Use full HTTPS endpoints. Only loopback addresses may use HTTP. Omit user credentials, queries and fragments from URLs. Supply API keys through your local secret manager. The daemon sends them as Bearer tokens.
+2. Run `clumsies --json status` in the same environment. The `system_one` and `extractor` fields show the configured origins. A value of `null` means the service is unconfigured. A configured origin alone cannot confirm a successful provider response.
+3. After signing in, open **设置 → 记忆权限**. Turn on **记录新对话** and **保留对话原文**. Check the recipients before enabling **允许外部服务分析对话**. This grant covers all configured services and conversations imported while authorized. Original sync and quoting have separate controls.
+4. Disable **允许外部服务分析对话** to clear pending analysis. Messages already transmitted cannot be recalled. Restart the daemon after changing an endpoint, adding or removing a service, or changing the extraction model. Any of these changes clears approval. Rotating a key alone preserves it.
 
-## Other supported hosts
-
-Settings also lists Claude Code, opencode, Antigravity, and dsh. For dsh, **Enabled; MCP profile setup required** means you still need to register MCP in its user-managed profile; see [DSH integration](/guides/dsh-integration).
-
-The [adapter reference](/adapter) describes each host's MCP configuration and profile requirements. Use that page when maintaining an integration; the [MCP reference](/mcp) defines the Memory tool itself.
+The first desktop or command-line request can start the daemon. Check the startup environment and [daemon logs](../performance/observability-runbook) if the configuration is missing after a restart.
