@@ -4,7 +4,7 @@ Install the desktop app and sign in to connect your agents. Memories can sync be
 
 ## Install the desktop app
 
-[Download the 0.21.2 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.2/SHA256SUMS) lists the expected checksums.
+[Download the 0.21.3 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.3/SHA256SUMS) lists the expected checksums.
 
 | System | Installation |
 | --- | --- |
@@ -31,13 +31,13 @@ Use the same method each time. Signing in with an email code and with Google ope
 
 ## Teach a preference
 
-1. In **设置记忆空间**, [connect Codex or Claude Code](../guides/agent-runtime). If the graph is visible, choose **设置 → 接入与导入** from the avatar menu. This example uses local rules. You can also connect a language model to extract entities and relationships.
+1. In **设置记忆空间**, [connect Codex or Claude Code](../guides/agent-runtime). If the graph is visible, choose **设置 → 接入与导入** from the avatar menu. This example uses local rules. To extract entities and relationships, [connect a model](../guides/agent-runtime#model), test the connection and choose whether to include existing conversations.
 2. In a project, say “In this project, always use a table first when comparing options.” In Clumsies, choose **筛选记忆 → 偏好与要求** (preferences and instructions) at the top of the window. Open the new preference and choose **查看原话** to read your original message.
 3. Stay in the same project and start another conversation in either connected app. Ask it to compare local and cloud backups. Choose **筛选记忆 → 对话** (conversations), select the new request and expand **检索记录** (recall history). This shows what Clumsies offered. Check the answer to see how the agent used it.
 
 ## Correct the result
 
-Open the preference and choose **更正** (edit). Ask the agent to explain constraints before presenting the table. Review the guidance, scope and project (**适用项目**), then choose **保存更正**. Future matches use the new version. You can still see the earlier version in **版本记录** and read the original message under **查看原话**. For facts shared across projects, see [Memory across projects](../guides/projects).
+Open the preference and choose **更多操作 → 更正记忆** (edit). Ask the agent to explain constraints before presenting the table. Review the guidance, scope and project (**适用项目**), then choose **保存更正**. Future matches use the new version. You can still see the earlier version in **版本记录** and read the original message under **查看原话**. For facts shared across projects, see [Memory across projects](../guides/projects).
 
 ## Use a second computer
 

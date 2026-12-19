@@ -2,6 +2,8 @@
 
 Sign in and open **设置记忆空间**. Connect an app to supply conversations and a language model to extract entities and relationships. Each account has its own permissions on each device.
 
+[![The setup card after connecting Codex and before connecting a model](/setup.png)](/setup.png)
+
 ## Use live conversations
 
 1. Choose Codex or Claude Code, review the target file and select **允许接入**. If the graph is visible, open **设置 → 接入与导入** from the avatar menu.

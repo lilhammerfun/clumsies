@@ -14,7 +14,7 @@ Open the memory and review its project, conditions and source messages. The exam
 
 When you ask in Dawn to “compare two database options using Orion as an example,” Clumsies can supply facts about Orion’s database. Dawn’s instructions still govern the comparison.
 
-To correct an instruction, choose **更正** and select a known project under **适用项目**, enter a project name or explicitly select **所有项目**. If “this project” could not be resolved, check the original message before assigning it. Upgrading an old library leaves missing project information unspecified.
+To correct an instruction, choose **更多操作 → 更正记忆** and select a known project under **适用项目**, enter a project name or explicitly select **所有项目**. If “this project” could not be resolved, check the original message before assigning it. Upgrading an old library leaves missing project information unspecified.
 
 The Codex and Claude Code integrations use the host's explicit project information when available. When given a working directory, the local integration looks for a Git checkout. Common HTTPS and SSH URLs for the same origin can identify the same project, including linked worktrees. When no origin is recognized, the directory matters. Distinct repositories with the same name require their respective identifiers.
 
@@ -24,7 +24,7 @@ The integration derives a display name and an opaque identifier locally. Project
 
 Search the graph for a technology such as Tauri. Select it to find projects that use it, then select a project to see its database. Finding a fact about another project does not activate that project's writing preferences.
 
-Select the **数据库** (database) connection. Open **来源** (source) to check the original wording if the transcript is still available. Open **版本记录** (version history) to compare the earlier and corrected statements.
+Select the **数据库** (database) connection. Open **查看原话** (original wording) to check the original wording if the transcript is still available. Open **版本记录** (version history) to compare the earlier and corrected statements.
 
 On the computer where you asked the question, go to **筛选记忆 → 对话**, select that conversation and expand **检索记录** (recall history). If Clumsies supplied a memory, select **查看具体内容** (show details) to check the version the agent received.
 

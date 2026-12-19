@@ -10,7 +10,7 @@ Suppose you asked for a short explanation and got another table. Find that conve
 
 The graph shows active knowledge. In a “uses” relationship, the arrow points from the user of a technology to that technology. Select an object to see its immediate neighbors. Use the controls at the lower left to browse additional groups. Clear the search to return to the overview.
 
-A library with recorded conversations can still have an empty graph. Select **查看对话** (view conversations) to browse those records. When you open a conversation from a relationship, the original messages appear in the side panel and the relationship stays in view.
+A library with recorded conversations can still have an empty graph. Select the conversation count at the bottom of the setup card to browse those records. When you open a conversation from a relationship, the original messages appear in the side panel and the relationship stays in view.
 
 Search for Tauri and select its name to see its labels, aliases, and properties. Select a property to trace its source. To check why the agent thinks Glimpse uses Tauri, select the line between the two nodes and expand **查看原话** (original wording).
 
@@ -24,7 +24,7 @@ Choose **查看原话** to see the original words, then **打开对话** to read
 
 [![The original conversation behind a preference for comparison tables](/source.png)](/source.png)
 
-Choose **更正** to change the preference and its guidance. For example, ask for a short description of the constraints before the table. Review the terms under **标题、匹配条件与例外**. A question must match at least one term from each line. Any matching exception rules it out.
+Choose **更多操作 → 更正记忆** to change the preference and its guidance. For example, ask for a short description of the constraints before the table. Review the terms under **标题、匹配条件与例外**. A question must match at least one term from each line. Any matching exception rules it out.
 
 Choose **保存更正**. The next matching request uses the new version. Earlier versions appear under **版本记录**. The original conversation stays intact.
 
