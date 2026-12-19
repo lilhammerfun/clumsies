@@ -61,17 +61,20 @@ function Session() {
       </section>
     )
   const status = state.data
-  if (!status.memory_space)
+  const restart = () => update.mutate(undefined, { onSuccess: refresh })
+  if (!status.memory_space || (!('model' in status) && !status.model_restart_required))
     return (
       <section className="launch" aria-busy={update.isPending}>
         <Brand />
         <p className="max-w-sm px-4 text-center leading-6 text-muted-foreground">
-          请先关闭旧版窗口。重启本机服务后，个人库将升级，今后需用新版打开。
+          {status.memory_space
+            ? '请先关闭旧版窗口，再重启本机服务以使用模型设置。'
+            : '请先关闭旧版窗口。重启本机服务后，个人库将升级，今后需用新版打开。'}
         </p>
         {update.isError && <p role="alert">{message(update.error)}</p>}
         <Button
           disabled={update.isPending}
-          onClick={() => update.mutate(undefined, { onSuccess: refresh })}
+          onClick={restart}
         >
           {update.isPending ? '正在重启…' : '重启并继续'}
         </Button>
@@ -80,7 +83,17 @@ function Session() {
   const library = status.library
   if (!library) return <SignIn notice={notice} done={signedIn} />
   return (
-    <Personal key={library.account.library} library={library} status={status} refresh={refresh}>
+    <Personal
+      key={library.account.library}
+      library={library}
+      status={status}
+      refresh={refresh}
+      restart={
+        status.model_restart_required
+          ? { run: restart, busy: update.isPending, error: update.error, reset: update.reset }
+          : undefined
+      }
+    >
       <Suspense
         fallback={
           <section className="launch">

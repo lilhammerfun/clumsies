@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { createServer } from 'vite'
 
 const host = '127.0.0.1'
-const port = 1421
+const port = Number(process.env.CLUMSIES_PREVIEW_PORT ?? 1421)
 const bridge = process.env.CLUMSIES_PREVIEW_BRIDGE
 if (!bridge || !process.env.CLUMSIES_PREVIEW_HOME) throw new Error('Run bun run preview:desktop')
 

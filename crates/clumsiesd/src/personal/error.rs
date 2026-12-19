@@ -62,7 +62,7 @@ impl Error {
             ),
             Self::Credentials => (
                 "credentials",
-                "无法保存或读取登录信息。请检查系统是否允许 Clumsies 访问凭据存储。",
+                "无法访问本机凭据。请检查系统是否允许 Clumsies 读取和保存凭据。",
             ),
             Self::Offline => ("offline", "无法连接 Clumsies，请检查网络后重试。"),
             Self::Integrity => ("integrity", "无法确认记录是否完整，已停止读取。"),
@@ -103,9 +103,7 @@ fn invalid_input(field: &str) -> &'static str {
             "请检查匹配词、例外和理由。每个词不能超过 256 字节，理由不能超过 4096 字节。"
         }
         "permissions" => "请检查接入的应用名称。要同步对话原文，请先开启「同步个人记忆」。",
-        "external analysis service" | "CLUMSIES_EXTRACTOR_MODEL" => {
-            "请先配置可用的外部分析服务，再允许它分析对话。"
-        }
+        "external analysis service" => "请先配置反馈判断服务，再开启「分析对话反馈」。",
         "record size" | "observation size" | "import batch" => "内容过长。请拆成较短的片段再试。",
         "source identity was reused" | "request identity was reused" => {
             "这个编号已用于其他内容。新消息或新请求需要使用新的编号。"

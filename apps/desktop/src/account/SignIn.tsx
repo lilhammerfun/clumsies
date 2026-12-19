@@ -1,7 +1,6 @@
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { InputOTP, InputOTPGroup, InputOTPSlot } from '@/components/ui/input-otp'
-import { Woodcut } from '../shared/Woodcut'
 import { REGEXP_ONLY_DIGITS } from 'input-otp'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
@@ -14,7 +13,7 @@ import {
   type Methods,
   type Provider,
 } from '../data/desktop'
-import { Brand, Failure, Loading } from '../shared/controls'
+import { Failure, Loading } from '../shared/controls'
 
 const providers = [
   { id: 'github', name: 'GitHub', mark: '/github-mark.svg' },
@@ -228,10 +227,8 @@ export function SignIn({ done, notice }: { done: () => Promise<void>; notice: st
   }, [attempt])
   return (
     <main className="signin">
-      <Woodcut />
-      <Brand />
       <section className="auth" aria-labelledby="signin-title">
-        <h1 id="signin-title">登录</h1>
+        <h1 id="signin-title"><img src="/mark.svg" alt="" />登录 Clumsies</h1>
         {notice && (
           <p className="notice" role="status">
             {notice}

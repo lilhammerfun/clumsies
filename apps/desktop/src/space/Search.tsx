@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import {
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { IconCheck, IconCommand, IconFilter, IconSearch, IconX } from '@tabler/icons-react'
 import {
@@ -43,7 +51,12 @@ const filterGroups = [
   { label: '记忆状态', keys: ['pending', 'revoked'] },
 ] satisfies { label: string; keys: Filter[] }[]
 
+export interface SearchHandle {
+  browse: (filter: Filter) => void
+}
+
 interface Props {
+  ref?: Ref<SearchHandle>
   input: RefObject<HTMLInputElement | null>
   select: (item: Focus) => void
   clear: () => void
@@ -66,7 +79,7 @@ function options(pages: GraphMatches[] | undefined, filter: Filter) {
   })
 }
 
-export function Search({ input, select, clear }: Props) {
+export function Search({ ref, input, select, clear }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const [list, setList] = useState<HTMLDivElement | null>(null)
   const [text, setText] = useState('')
@@ -108,6 +121,19 @@ export function Search({ input, select, clear }: Props) {
     if (open && !waiting && !isError && hasNextPage && !isFetching && last >= items.length - 3)
       void fetchNextPage()
   }, [open, waiting, isError, hasNextPage, isFetching, fetchNextPage, items.length, last])
+  useImperativeHandle(
+    ref,
+    () => ({
+      browse(key) {
+        setText('')
+        setTerm('')
+        setFilter(key)
+        input.current?.focus()
+        setOpen(true)
+      },
+    }),
+    [input],
+  )
   function reset() {
     setText('')
     setFilter('search')
@@ -226,7 +252,7 @@ export function Search({ input, select, clear }: Props) {
               size={filter === 'search' ? 'icon-sm' : 'sm'}
               aria-label="筛选记忆"
               title="筛选记忆"
-              className={filter === 'search' ? '' : 'text-wood'}
+              className={filter === 'search' ? '' : 'text-highlight'}
             />
           }
         >
@@ -250,7 +276,7 @@ export function Search({ input, select, clear }: Props) {
                   }}
                 >
                   <span className="flex-1">{filters[key]}</span>
-                  {key === filter && <IconCheck className="text-wood" aria-hidden />}
+                  {key === filter && <IconCheck className="text-highlight" aria-hidden />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>

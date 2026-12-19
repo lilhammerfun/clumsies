@@ -31,6 +31,25 @@ export interface Preferences {
 export interface Settings {
   version: Id
   values: Preferences
+  extraction?: { enabled: boolean; scope: Id; credential: Id | null }
+}
+export type ModelSource =
+  | { source: 'environment' | 'saved' }
+  | { source: 'manual'; url: string; model: string; api_key: string }
+export interface ModelCheck {
+  ticket: Id
+  origin: string
+  model: string
+  conversations: number
+  messages: number
+}
+export interface ModelStatus {
+  origin: string
+  model: string
+  environment: boolean
+  connected: boolean
+  pending: number
+  failed: number
 }
 export interface Account {
   id: Id
@@ -58,6 +77,7 @@ export interface IndexStatus {
 export interface Library {
   account: Account
   settings: Settings
+  installed_hosts?: string[]
   generation: number
   memories: number
   experiences: number
@@ -67,10 +87,12 @@ export interface Library {
 export interface Status {
   version: string
   memory_space?: boolean
+  model_restart_required?: boolean
   server: string
   system_one: string | null
   system_one_mode?: 'inline' | 'background' | null
   extractor: string | null
+  model?: ModelStatus | null
   library: Library | null
 }
 export interface Page<T> {

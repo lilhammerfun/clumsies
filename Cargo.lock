@@ -915,7 +915,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "clumsies"
-version = "0.21.2"
+version = "0.21.3"
 dependencies = [
  "clap",
  "clumsies-bridge",
@@ -951,7 +951,7 @@ dependencies = [
 
 [[package]]
 name = "clumsies-desktop"
-version = "0.21.2"
+version = "0.21.3"
 dependencies = [
  "clumsies-bridge",
  "clumsies-memory",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "clumsiesd"
-version = "0.21.2"
+version = "0.21.3"
 dependencies = [
  "aho-corasick",
  "axum",

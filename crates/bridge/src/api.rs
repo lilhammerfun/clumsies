@@ -42,6 +42,21 @@ pub enum Command {
     Logout,
     Shutdown,
     Configure(Settings),
+    CheckModel(ModelSource),
+    ConnectModel {
+        ticket: Id,
+        include_history: bool,
+    },
+    DisconnectModel {
+        version: Id,
+    },
+    RetryExtraction {
+        version: Id,
+    },
+    PreviewHistory,
+    ProcessHistory {
+        snapshot: Id,
+    },
     Sync,
     Rebuild,
     GraphOverview,
@@ -100,6 +115,18 @@ pub enum Command {
     /// Human-initiated source import is independent of host grants.
     Import(Vec<ObservationInput>),
     Host(Box<HostCommand>),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ModelSource {
+    Environment,
+    Saved,
+    Manual {
+        url: String,
+        model: String,
+        api_key: String,
+    },
 }
 
 /// The owner selects the exact statement versions being reassigned.
@@ -163,6 +190,11 @@ pub enum HostCommand {
     Prompt(ObservationInput),
     /// Only live host submissions can establish reusable model context.
     HookPrompt(ObservationInput),
+    /// Tool status, replies and interrupts belong to a recorded user prompt.
+    HookFollowUp {
+        input: ObservationInput,
+        prompt: Option<Id>,
+    },
     /// A successful write to hook stdout, not evidence of model adoption.
     ContextWritten {
         host: String,
@@ -188,9 +220,10 @@ pub enum HostCommand {
 impl HostCommand {
     pub fn host(&self) -> &str {
         match self {
-            Self::Observe(input) | Self::Prompt(input) | Self::HookPrompt(input) => {
-                &input.source.host
-            }
+            Self::Observe(input)
+            | Self::Prompt(input)
+            | Self::HookPrompt(input)
+            | Self::HookFollowUp { input, .. } => &input.source.host,
             Self::Recall(input) => &input.host,
             Self::Adopt { host, .. }
             | Self::Learn { host, .. }

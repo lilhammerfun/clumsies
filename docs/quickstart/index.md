@@ -16,7 +16,9 @@ This macOS preview has no Developer ID signature or Apple notarization. If macOS
 
 The Windows installer is unsigned. Keep system protections enabled. A matching SHA-256 checksum only confirms that the file matches the published download.
 
-If you see **重启并继续** (Restart and continue), close any older Clumsies windows and select that button to restart the local service. The first time you open your library, Clumsies updates the local index and keeps your memories and original messages. Older versions cannot open the upgraded library.
+If Clumsies asks to upgrade your library at startup, close any older Clumsies windows and choose **重启并继续** (Restart and continue). The upgrade updates your local index and keeps your memories and original messages. Older versions cannot open the upgraded library.
+
+If you can already browse memories and see the restart prompt only when connecting a model, choose **重启并继续** to open model settings. macOS may ask you to let `clumsiesd` read your Clumsies sign-in credentials from Keychain.
 
 ## Create a personal library
 
@@ -29,7 +31,7 @@ Use the same method each time. Signing in with an email code and with Google ope
 
 ## Teach a preference
 
-1. Choose **开始接入** in an empty library or open **设置 → 接入与导入** from your avatar in the upper right. [Connect Codex or Claude Code](../guides/agent-runtime). To share preferences between them, connect both.
+1. In **设置记忆空间**, [connect Codex or Claude Code](../guides/agent-runtime). If the graph is visible, choose **设置 → 接入与导入** from the avatar menu. This example uses local rules. You can also connect a language model to extract entities and relationships.
 2. In a project, say “In this project, always use a table first when comparing options.” In Clumsies, choose **筛选记忆 → 偏好与要求** (preferences and instructions) at the top of the window. Open the new preference and choose **查看原话** to read your original message.
 3. Stay in the same project and start another conversation in either connected app. Ask it to compare local and cloud backups. Choose **筛选记忆 → 对话** (conversations), select the new request and expand **检索记录** (recall history). This shows what Clumsies offered. Check the answer to see how the agent used it.
 

@@ -10,7 +10,7 @@
   height: auto;
   padding: var(--item-padding-y) var(--item-padding-x);
   line-height: var(--item-line-height);
-  font-size: 14px;
+  font-size: var(--text-ui);
   font-weight: 450;
   text-align: start;
   border: 1px solid transparent;
@@ -20,6 +20,7 @@
 details[open] > .ui-item {
   background-color: var(--emphasis);
 }
+.ui-item:is([aria-current=true], [data-selected]) { background: var(--selected); color: var(--accent-ink); }
 .ui-item[role=tab] { width: auto; flex-shrink: 0; }
 .ui-item[role=tab][data-active] { background-color: var(--popover); }
 .ui-item > svg.tabler-icon { width: 16px; height: 16px; }
@@ -52,6 +53,6 @@ summary.ui-item::-webkit-details-marker { display: none; }
   padding: var(--record-padding-y) var(--item-padding-x);
   min-width: 0;
 }
-.ui-record:is(:hover, :focus-within) { background-color: var(--muted); }
+.ui-record:is(:hover, :focus-within) { background-color: var(--panel); }
 .ui-record .ui-record:is(:hover, :focus-within) { background-color: var(--emphasis); }
 .ui-record :is(button, summary) { max-width: 100%; }

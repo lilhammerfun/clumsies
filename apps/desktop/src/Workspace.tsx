@@ -1,14 +1,18 @@
-import { createReactComponent, IconLoader2 } from '@tabler/icons-react'
+import {
+  createReactComponent,
+  IconChevronLeft,
+  IconChevronRight,
+  IconLoader2,
+} from '@tabler/icons-react'
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { GraphTarget } from './data/contracts'
-import { Brand, Failure, Loading } from './shared/controls'
+import { Brand, Failure, IconButton, Loading } from './shared/controls'
 import { FirstRun } from './library/FirstRun'
 import { Preferences, type Section } from './preferences/Preferences'
 import { AccountMenu } from './account/AccountMenu'
-import { Search } from './space/Search'
-import { extend, type Neighborhood } from './space/model'
-import { useSpace } from './space/useSpace'
+import { Search, type SearchHandle } from './space/Search'
+import { useSpace, type View } from './space/useSpace'
 import { Inspector } from './detail/Inspector'
 
 const MapCanvas = lazy(() => import('./space/MapCanvas'))
@@ -19,35 +23,41 @@ const IconNodeDetails = createReactComponent('outline', 'node-details', 'NodeDet
   ['path', { d: 'M12 7h9.25M12 17h9.25', key: 'lines' }],
 ])
 
+const overview: View = { page: 0, offsets: [] }
+
 export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [preferences, setPreferences] = useState<Section>()
   const [notice, setNotice] = useState('')
-  const [trail, setTrail] = useState<GraphTarget[]>([])
+  const search = useRef<SearchHandle>(null)
+  const [trail, setTrail] = useState<View[]>([overview])
   const inspectorId = useId()
   const [collapsed, setCollapsed] = useState(false)
-  const [windows, setWindows] = useState<Neighborhood[]>([])
   const [request, locate] = useState(0)
-  const focus = trail[trail.length - 1]
-  const { scene, branch, empty, busy, error, retry, next } = useSpace(windows)
+  const focus = trail.at(-1)?.target
+  // Reading the original conversation changes the panel only.
+  const view = trail.findLast((v) => v.target?.kind !== 'experience')!
+  const { scene, graphFocus, branch, busy, error, retry, next, page, count } = useSpace(view)
 
   function open(target: GraphTarget, follow = false) {
     setCollapsed(false)
     setTrail((current) => {
-      if (!follow) return [target]
-      const earlier = current.findIndex((t) => t.id === target.id)
-      return earlier < 0 ? [...current, target] : current.slice(0, earlier + 1)
+      const entry = { target, page: 0, offsets: [0] }
+      if (!follow && target.kind !== 'experience') return [current[0], entry]
+      const earlier = current.findIndex((v) => v.target?.id === target.id)
+      return earlier < 0 ? [...current, entry] : current.slice(0, earlier + 1)
     })
-    setWindows((w) => extend(w, target))
+    if (target.kind !== 'experience') locate((n) => n + 1)
+  }
+  function updateView(change: Partial<View>) {
+    setTrail((current) => current.map((v) => (v === view ? { ...v, ...change } : v)))
     locate((n) => n + 1)
   }
   function close() {
-    setWindows((w) => w.slice(-3))
-    setTrail([])
+    setTrail((current) => current.slice(0, 1))
   }
   function reset() {
-    setTrail([])
-    setWindows([])
+    setTrail([overview])
     locate((n) => n + 1)
   }
   useEffect(() => {
@@ -88,7 +98,7 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
     <div className="workspace">
       <header className="topbar" data-tauri-drag-region="deep">
         <Brand />
-        <Search input={input} select={(item) => open(item.target)} clear={reset} />
+        <Search ref={search} input={input} select={(item) => open(item.target)} clear={reset} />
         <div className="workspace-actions" data-tauri-drag-region="false">
           {focus && (
             <Button
@@ -113,9 +123,11 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
             <Suspense fallback={<Loading />}>
               <MapCanvas
                 scene={scene}
-                focus={focus}
+                busy={busy}
+                focus={graphFocus}
+                inspectorOpen={!!focus && !collapsed}
                 request={request}
-                select={open}
+                select={(target) => open(target, true)}
                 clear={close}
               />
               {busy && (
@@ -124,22 +136,33 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
                   aria-label="读取关联"
                 />
               )}
-              {focus?.kind === 'experience' && next != null && (
-                <Button
-                  className="more-links"
-                  variant="outline"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => setWindows((w) => extend(w, focus, next))}
-                >
-                  显示更多关联
-                </Button>
+              {!busy && count > 1 && (
+                <div className="graph-pages" role="group" aria-label="图谱分页">
+                  <IconButton
+                    label="上一组"
+                    icon={IconChevronLeft}
+                    disabled={busy || page === 0}
+                    onClick={() => updateView({ page: page - 1 })}
+                  />
+                  <span aria-live="polite">
+                    {page + 1} / {count}
+                  </span>
+                  <IconButton
+                    label="下一组"
+                    icon={IconChevronRight}
+                    disabled={busy || page + 1 === count}
+                    onClick={() => updateView({ page: page + 1 })}
+                  />
+                </div>
               )}
             </Suspense>
           ) : busy ? (
             <Loading />
-          ) : empty && !error ? (
-            <FirstRun settings={setPreferences} />
+          ) : !error ? (
+            <FirstRun
+              settings={setPreferences}
+              browse={(filter) => search.current?.browse(filter)}
+            />
           ) : null}
           {error && (
             <div className="graph-error">
@@ -155,9 +178,16 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
             target={focus}
             branch={branch}
             busy={busy}
-            more={next != null ? () => setWindows((w) => extend(w, focus, next)) : undefined}
+            more={next != null ? () => updateView({ offsets: [...view.offsets, next] }) : undefined}
             point={scene.nodes.find((n) => n.target.id === focus.id)}
-            back={trail.length > 1 ? () => open(trail[trail.length - 2], true) : undefined}
+            back={
+              trail.length > 2
+                ? () => {
+                    setTrail((current) => current.slice(0, -1))
+                    if (focus.kind !== 'experience') locate((n) => n + 1)
+                  }
+                : undefined
+            }
             follow={(next) => open(next, true)}
             saved={setNotice}
             removed={(message) => {

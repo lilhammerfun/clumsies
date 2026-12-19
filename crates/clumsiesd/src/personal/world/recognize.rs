@@ -232,6 +232,17 @@ pub(super) fn named_projects(text: &str) -> Vec<String> {
     for re in [&*SUFFIX, &*PREFIX, &*NAMED_ACTIVITY] {
         for capture in re.captures_iter(text).take(12) {
             let mut name = trim_prefix(capture[1].trim().trim_end_matches("这个"));
+            // A subject in “某人是某项目的…” is not part of the project name.
+            if capture[0].ends_with("项目")
+                && text[capture.get(0).unwrap().end()..]
+                    .trim_start()
+                    .starts_with('的')
+                && let Some((person, project)) = name.rsplit_once('是')
+                && !person.is_empty()
+                && !project.is_empty()
+            {
+                name = project;
+            }
             for verb in ["开发了", "开发", "维护", "负责", "加入"] {
                 if let Some((_, object)) = name.rsplit_once(verb) {
                     name = object;

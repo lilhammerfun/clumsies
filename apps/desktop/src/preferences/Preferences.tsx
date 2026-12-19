@@ -1,12 +1,20 @@
 import { Button } from '@/components/ui/button'
 import { useMutation } from '@tanstack/react-query'
-import { IconCloud, IconGauge, IconPlug, IconShieldCheck, IconSunMoon } from '@tabler/icons-react'
+import {
+  IconCloud,
+  IconCpu,
+  IconGauge,
+  IconPlug,
+  IconShieldCheck,
+  IconSunMoon,
+} from '@tabler/icons-react'
 import { useState } from 'react'
 import type { Preferences as Values } from '../data/contracts'
 import { useLibrary } from '../data/library'
 import { CloseButton, Failure, Overlay } from '../shared/controls'
 import { Account } from './Account'
 import { Access } from './Access'
+import { LanguageModel } from './LanguageModel'
 import { Recall } from './Recall'
 import { Privacy } from './Privacy'
 import { Appearance } from './Appearance'
@@ -14,6 +22,7 @@ import { Appearance } from './Appearance'
 const panels = [
   { id: 'account', label: '账号与同步', Icon: IconCloud },
   { id: 'access', label: '接入与导入', Icon: IconPlug },
+  { id: 'model', label: '语言模型', Icon: IconCpu },
   { id: 'recall', label: '检索与保留', Icon: IconGauge },
   { id: 'privacy', label: '记忆权限', Icon: IconShieldCheck },
   { id: 'appearance', label: '外观', Icon: IconSunMoon },
@@ -66,6 +75,7 @@ export function Preferences({ initial, close }: { initial: Section; close: () =>
         <Failure error={save.error} />
         {section === 'account' && <Account {...props} />}
         {section === 'access' && <Access {...props} />}
+        {section === 'model' && <LanguageModel privacy={() => setSection('privacy')} />}
         {section === 'recall' && <Recall {...props} />}
         {section === 'privacy' && <Privacy {...props} />}
       </section>

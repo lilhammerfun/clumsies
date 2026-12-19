@@ -47,9 +47,16 @@ impl Profile {
             )
             .await?;
         let index = self.index.status().await?;
+        let hosts = settings.values.hosts.clone();
+        let library = self.account.library;
+        let installed_hosts =
+            tokio::task::spawn_blocking(move || clumsies_bridge::hosts::installed(library, hosts))
+                .await
+                .unwrap_or_default();
         Ok(LibraryStatus {
             account: self.account.clone(),
             settings,
+            installed_hosts,
             generation,
             memories,
             experiences,
@@ -90,7 +97,7 @@ impl Profile {
                 return json(self.index.status().await?);
             }
             Command::Configure(settings) => {
-                if settings.values.external_analysis && services.scope().is_none() {
+                if settings.values.external_analysis && services.feedback_scope().is_none() {
                     return Err(RuleError::Invalid("external analysis service").into());
                 }
                 let prior = db.settings().await?;
@@ -99,6 +106,15 @@ impl Profile {
                     self.index.request_rebuild();
                 }
                 json(saved)?
+            }
+            Command::RetryExtraction { version } => {
+                db.retry_extraction(version).await?;
+                Value::Null
+            }
+            Command::PreviewHistory => return json(db.preview_history().await?),
+            Command::ProcessHistory { snapshot } => {
+                db.process_history(snapshot).await?;
+                Value::Null
             }
             Command::Change {
                 id,
@@ -141,6 +157,12 @@ impl Profile {
                     .observe(&self.db, input, SourceAccess::Host, timeout)
                     .await?,
             )?,
+            HostCommand::HookFollowUp { input, prompt } => {
+                if self.db.hook_follow_up(input, prompt).await? {
+                    self.wake();
+                }
+                return Ok(Value::Null);
+            }
             HostCommand::Prompt(input) => {
                 return json(self.prompt(services, input, settings, timeout).await?);
             }

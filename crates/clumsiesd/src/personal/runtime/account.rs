@@ -123,7 +123,7 @@ impl Daemon {
         let root = self.root.join("libraries").join(library.to_string());
         std::fs::create_dir_all(&root)?;
         let db = Store::open(&root, library).await?;
-        db.bind_analysis(self.services.scope()).await?;
+        db.bind_analysis(self.services.feedback_scope()).await?;
         let index = Index::new(db.clone(), self.root.join("models"));
         let account = Account {
             id: stored.account,
@@ -149,7 +149,8 @@ impl Daemon {
         if save {
             self.vault(move |v| v.replace(&stored)).await?;
         }
-        *self.active.write().await = Some(Active::start(profile, self.services.clone()));
+        let services = self.restore_model(library, &profile.db).await?;
+        *self.active.write().await = Some(Active::start(profile, services));
         Ok(account)
     }
 

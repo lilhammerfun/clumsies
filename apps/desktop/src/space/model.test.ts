@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from 'vitest'
-import type { GraphEdge, GraphPoint, GraphSlice, GraphTarget } from '../data/contracts'
+import type { GraphEdge, GraphPoint, GraphSlice } from '../data/contracts'
 import { groupsFor } from './connections'
 import { layoutCache } from './layout'
-import { edgeId, extend, focusElements, mergeSlices } from './model'
+import { edgeId, focusElements, graphPage, mergeSlices } from './model'
 import { drawing, palette, selectionZoom, zoomLevel } from './visuals'
 
 const entity = (id: string, label: string, category = 'person'): GraphPoint => ({
@@ -107,7 +107,7 @@ test('node types do not split a relation, and reversing the edge keeps its own d
   ])
 })
 
-test('a one-line source stays distinct and never pulls the camera off the selected claim', () => {
+test('a legacy source slice cannot add a conversation or a duplicate statement', () => {
   const node: GraphPoint = {
     target: { kind: 'knowledge', id: fact.memory },
     category: '事实与关系',
@@ -123,53 +123,57 @@ test('a one-line source stays distinct and never pulls the camera off the select
   const link = { source: fact.memory, target: 'source', memory: fact.memory, predicate: 'source' }
   const branch = { nodes: [node, origin], edges: [link], next: null }
   const scene = mergeSlices([overview, branch])
-  expect(scene.nodes.find((n) => n.target.id === 'source')?.label).toBe('Codex 对话')
-  expect(origin.label).toBe('林然维护星河。')
+  expect(scene.nodes).toEqual(overview.nodes)
+  expect(scene.edges).toEqual(overview.edges)
+  expect(mergeSlices([branch])).toEqual({ nodes: [], edges: [] })
   expect(focusElements(scene, node.target).primary).toEqual([edgeId(fact)])
-  expect(focusElements(branch, node.target)).toEqual({
-    primary: [fact.memory],
-    related: new Set([edgeId(link), 'source']),
-  })
+  expect(
+    mergeSlices([{ ...branch, nodes: [{ ...node, validity: 'revoked' }], edges: [] }]).nodes,
+  ).toEqual([])
 })
 
-test('opening a different node releases earlier pages and revisiting never duplicates a query key', () => {
-  const focus: GraphTarget = project.target
-  const pages = [0, 24, 48, 72, 96].reduce<ReturnType<typeof extend>>(
-    (a, offset) => extend(a, focus, offset),
-    [],
-  )
-  expect(pages).toHaveLength(5)
-  const next = extend(pages, owner.target)
-  expect(next).toHaveLength(3)
-  const revisited = extend(next, focus)
-  expect(revisited).toEqual([
-    { focus: owner.target, offset: 0 },
-    { focus, offset: 0 },
-  ])
+test('selecting a node field locates the object without manufacturing a value node', () => {
+  const field = { kind: 'alias', memory: 'alias', value: '小星' } as const
+  const scene = { nodes: [project], profile: { id: 'x', fields: [field], state: null }, edges: [] }
+  expect(focusElements(scene, { kind: 'knowledge', id: 'alias' }).primary).toEqual(['x'])
 })
 
-test('expansion keeps existing coordinates and a drag survives a fresh mount only in its own library', () => {
+test('pages keep multi-party statements whole and never lose a standalone subject', () => {
+  const tools = Array.from({ length: 7 }, (_, i) => entity('n' + i, '工具' + i))
+  const edges = tools.map((point, i) => ({
+    ...uses,
+    memory: 'm' + Math.min(i, 5),
+    target: point.target.id,
+  }))
+  const scene = { nodes: [project, ...tools, owner], edges }
+  expect(graphPage(scene, 0).scene.edges).toEqual(edges)
+  expect(graphPage(scene, 1).scene.nodes).toEqual([owner])
+  expect(graphPage(scene, 2).page).toBe(1)
+  expect(graphPage(scene, 1).scene.edges).toEqual([])
+})
+
+test('expansion keeps existing coordinates and a drag survives a fresh mount only in its own library', async () => {
   const first = layoutCache('alpha')
-  const before = first.place(overview).get('p')
+  const before = (await first.place(overview)).get('p')
   first.put('x', 1100.13, -500.78)
   first.persist()
   const restored = layoutCache('alpha')
-  const extended = restored.place(mergeSlices([overview, more]))
+  const extended = await restored.place(mergeSlices([overview, more]))
   expect(extended.get('p')).toEqual(before)
   expect(extended.get('x')).toEqual([1100, -501])
   expect(extended.get('db')?.every(Number.isFinite)).toBe(true)
   const cache = localStorage.getItem(localStorage.key(0)!)!
   expect(cache).not.toMatch(/林然|星河|Tauri|HawDB|maintains|uses/)
-  expect(layoutCache('beta').place(overview).get('x')).not.toEqual([1100, -501])
+  expect((await layoutCache('beta').place(overview)).get('x')).not.toEqual([1100, -501])
 })
 
-test('corrupt coordinates cannot break a drawing and local history stays bounded', () => {
-  localStorage.setItem('clumsies.graph.v1.alpha', '[["p",0,99999999],["x",null],false]')
+test('corrupt coordinates cannot break a drawing and local history stays bounded', async () => {
+  localStorage.setItem('clumsies.graph.v2.alpha', '[["p",0,99999999],["x",null],false]')
   const cache = layoutCache('alpha')
-  expect(cache.place(overview).get('p')?.[1]).not.toBe(99999999)
+  expect((await cache.place(overview)).get('p')?.[1]).not.toBe(99999999)
   for (let i = 0; i < 600; i++) cache.put('node-' + i, i, -i)
   cache.persist()
-  expect(JSON.parse(localStorage.getItem('clumsies.graph.v1.alpha')!)).toHaveLength(500)
+  expect(JSON.parse(localStorage.getItem('clumsies.graph.v2.alpha')!)).toHaveLength(500)
 })
 
 test('selection zoom fits both sides of the selected node to the canvas dimensions', () => {
@@ -189,16 +193,18 @@ test('selection zoom fits both sides of the selected node to the canvas dimensio
   expect(selectionZoom(viewport, 1, current, [bounds(10000, 0)])).toBe(0.45)
 })
 
-test('zooming out keeps labels readable and a dense group does not repeat a verb on every edge', () => {
+test('zooming out keeps nodes readable and each edge has a verb at normal zoom', async () => {
   const apps = Array.from({ length: 12 }, (_, i) => entity('t' + i, '工具' + i, 'technology'))
   const scene = {
     nodes: [project, ...apps],
     edges: apps.map((n, i) => ({ ...uses, memory: 'm' + i, target: n.target.id })),
   }
-  const positions = layoutCache('main').place(scene)
+  const positions = await layoutCache('main').place(scene)
   const normal = drawing(scene, positions, palette(), zoomLevel(1))
   const out = drawing(scene, positions, palette(), zoomLevel(0.5))
-  expect(normal.edges?.every((e) => e.style?.label === false)).toBe(true)
+  expect(normal.edges?.every((e) => e.style?.label === true && e.style.labelText === '使用')).toBe(
+    true,
+  )
   expect(out.nodes![0].style!.label).toBe(true)
   expect(Number(out.nodes![0].style!.labelFontSize) * 0.5).toBeGreaterThan(15)
 })

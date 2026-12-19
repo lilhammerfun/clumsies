@@ -6,8 +6,8 @@ import type { ImportReport } from '../data/contracts'
 import { useLibrary } from '../data/library'
 import { CloseButton, Failure, Overlay } from '../shared/controls'
 
-export function ImportSession() {
-  const { api, library, refresh } = useLibrary()
+export function ImportSession({ compact = false }: { compact?: boolean }) {
+  const { api, library, refresh, status } = useLibrary()
   const preferences = library.settings.values
   const [open, setOpen] = useState(false)
   const [progress, setProgress] = useState<ImportReport>()
@@ -26,7 +26,8 @@ export function ImportSession() {
   return (
     <>
       <Button
-        variant="outline"
+        variant={compact ? 'ghost' : 'outline'}
+        size={compact ? 'sm' : 'default'}
         onClick={() => {
           load.reset()
           setOpen(true)
@@ -78,7 +79,11 @@ export function ImportSession() {
                     ? '原文、记忆和摘要会同步到你的个人服务。'
                     : '记忆和摘要会同步到你的个人服务。摘要可能包含部分原话。'
                   : '同步已暂停。'}
-                {preferences.external_analysis && '已授权的分析服务会收到相关片段。'}
+                {preferences.external_analysis &&
+                  status.system_one_mode === 'inline' &&
+                  '反馈分析服务会收到相关片段。'}
+                {status.model?.connected &&
+                  '如需用语言模型处理导入的对话，请在「语言模型」中选择「处理已有对话」。'}
               </p>
             </div>
           )}
@@ -97,11 +102,7 @@ export function ImportSession() {
             ) : (
               !report &&
               preferences.observe && (
-                <Button
-                  variant="default"
-                  disabled={load.isPending}
-                  onClick={() => load.mutate()}
-                >
+                <Button variant="default" disabled={load.isPending} onClick={() => load.mutate()}>
                   {load.isPending ? '正在导入…' : '选择 JSONL 文件'}
                 </Button>
               )

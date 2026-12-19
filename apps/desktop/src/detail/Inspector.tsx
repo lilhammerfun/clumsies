@@ -46,44 +46,46 @@ export function Inspector({
   }, [])
   const previous = back && <IconButton label="返回" icon={IconArrowLeft} onClick={back} />
   return (
-    <aside
-      id={id}
-      hidden={hidden}
-      tabIndex={-1}
-      ref={panel}
-      className="inspector rounded-dialog outline-none"
-      aria-label="详情"
-    >
-      {target.kind === 'entity' ? (
-        <NodePanel
-          summary={
-            <CurrentNode
-              name={point?.label}
-              kind={point ? nodeType(point) : ''}
-              previous={previous}
-            >
-              {branch.profile && (
-                <NodeFields
-                  fields={branch.profile.fields}
-                  open={(id) => follow({ kind: 'knowledge', id })}
-                />
-              )}
-            </CurrentNode>
-          }
-        >
-          <Connections id={target.id} follow={follow} branch={branch} busy={busy} more={more} />
-          <MemoryHistory state={branch.profile?.state} />
-        </NodePanel>
-      ) : (
-        <DetailView
-          id={target.id}
-          open={(id, kind = 'knowledge') => follow({ id, kind })}
-          previous={previous}
-          removed={removed}
-          saved={saved}
-        />
-      )}
-    </aside>
+    <div className="inspector-frame">
+      <aside
+        id={id}
+        hidden={hidden}
+        tabIndex={-1}
+        ref={panel}
+        className="inspector rounded-dialog outline-none"
+        aria-label="详情"
+      >
+        {target.kind === 'entity' ? (
+          <NodePanel
+            summary={
+              <CurrentNode
+                name={point?.label}
+                kind={point ? nodeType(point) : ''}
+                previous={previous}
+              >
+                {branch.profile && (
+                  <NodeFields
+                    fields={branch.profile.fields}
+                    open={(id) => follow({ kind: 'knowledge', id })}
+                  />
+                )}
+              </CurrentNode>
+            }
+          >
+            <Connections id={target.id} follow={follow} branch={branch} busy={busy} more={more} />
+            <MemoryHistory state={branch.profile?.state} />
+          </NodePanel>
+        ) : (
+          <DetailView
+            id={target.id}
+            open={(id, kind = 'knowledge') => follow({ id, kind })}
+            previous={previous}
+            removed={removed}
+            saved={saved}
+          />
+        )}
+      </aside>
+    </div>
   )
 }
 

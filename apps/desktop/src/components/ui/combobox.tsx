@@ -24,7 +24,7 @@ function ComboboxContent({
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           className={cn(
-            'w-[var(--anchor-width)] max-h-[var(--available-height)] overflow-hidden rounded-popup border bg-popover p-[var(--item-inset)] text-foreground shadow-xl outline-none',
+            'w-[var(--anchor-width)] max-h-[var(--available-height)] overflow-hidden rounded-popup border bg-popover p-[var(--item-inset)] text-foreground shadow-popup outline-none',
             className,
           )}
           {...props}

@@ -11,7 +11,15 @@ import { Setting } from './Setting'
 
 const hosts: Host[] = ['codex', 'claude']
 
-export function Access({ values, busy, update }: SettingsProps) {
+function permissions({ observe, recall, budget_ms }: SettingsProps['values']) {
+  const lookup = recall && budget_ms > 0
+  if (observe && lookup) return '允许记录对话和查找记忆'
+  if (observe) return '仅允许记录对话'
+  if (lookup) return '仅允许查找记忆'
+  return '记录和检索均已暂停'
+}
+
+function useHostConnection() {
   const { api, refresh, library } = useLibrary()
   const [pending, setPending] = useState<{ host: Host; enabled: boolean }>()
   const connect = useMutation({
@@ -24,21 +32,75 @@ export function Access({ values, busy, update }: SettingsProps) {
     connect.reset()
     setPending({ host, enabled })
   }
+  return {
+    change,
+    connect,
+    confirmation: pending && (
+      <Confirm
+        title={(pending.enabled ? '接入 ' : '断开 ') + hostName(pending.host) + '？'}
+        action={pending.enabled ? '允许接入' : '断开'}
+        description={
+          pending.enabled ? (
+            <>
+              Clumsies 将更新{' '}
+              {pending.host === 'codex' ? 'Codex 的 hooks.json' : 'Claude Code 的 settings.json'}
+              。应用将按「记忆权限」中的设置，分享你的提问、工具运行状态和最终回答，并接收相关记忆。如果已连接其他账号，将切换到当前账号。
+            </>
+          ) : (
+            <>这个应用将无法在这台电脑上读取或添加你的记忆。已保存的记忆和对话会保留。</>
+          )
+        }
+        busy={connect.isPending}
+        error={connect.error}
+        onCancel={() => setPending(undefined)}
+        onConfirm={() => connect.mutate(pending)}
+      />
+    ),
+  }
+}
+
+export function HostPicker() {
+  const { library } = useLibrary()
+  const { change, connect, confirmation } = useHostConnection()
+  const allowed = library.settings.values.hosts
+  return (
+    <div className="host-options">
+      {hosts.map((host) => (
+        <Button
+          key={host}
+          variant="outline"
+          size="sm"
+          disabled={connect.isPending}
+          onClick={() => change(host, true)}
+        >
+          {allowed.includes(host) ? '重连 ' : ''}
+          {hostName(host)}
+        </Button>
+      ))}
+      {confirmation}
+    </div>
+  )
+}
+
+export function Access({ values, busy, update }: SettingsProps) {
+  const { library } = useLibrary()
+  const { change, connect, confirmation } = useHostConnection()
   const other = values.hosts.filter((host) => !hosts.some((h) => h === host))
   return (
     <>
       {hosts.map((host) => {
         const active = values.hosts.includes(host)
+        const broken = active && library.installed_hosts && !library.installed_hosts.includes(host)
         return (
           <Setting
             key={host}
             label={hostName(host)}
             description={
-              active
-                ? host === 'codex'
-                  ? '请在 Codex 中输入 /hooks，确认 Clumsies 的命令，再开始新对话。'
-                  : '请在 Claude Code 中检查 Clumsies 的授权，再开始新对话。'
-                : '发送消息时，Clumsies 会自动提供相关记忆，无需安装插件。'
+              broken
+                ? '未找到当前账号的接入配置，请重连。'
+                : active
+                  ? permissions(values)
+                  : undefined
             }
           >
             {active ? (
@@ -85,7 +147,7 @@ export function Access({ values, busy, update }: SettingsProps) {
       {connect.data && (
         <p className="notice" role="status">
           {connect.data.connected
-            ? '已保存接入设置。授权后发一条消息，即可在搜索框查找这段对话。'
+            ? '接入设置已保存。若应用请求授权，请先核对 Clumsies 的命令路径。'
             : '已断开连接。原有记忆和对话已保留。'}
           <br />
           <small>
@@ -99,28 +161,8 @@ export function Access({ values, busy, update }: SettingsProps) {
       >
         <ImportSession />
       </Setting>
-      <small>关闭窗口后，已授权的应用仍能使用 Clumsies。断开连接会停止访问，并保留已有记忆。</small>
-      {pending && (
-        <Confirm
-          title={(pending.enabled ? '接入 ' : '断开 ') + hostName(pending.host) + '？'}
-          action={pending.enabled ? '允许接入' : '断开'}
-          description={
-            pending.enabled ? (
-              <>
-                Clumsies 将更新{' '}
-                {pending.host === 'codex' ? 'Codex 的 hooks.json' : 'Claude Code 的 settings.json'}
-                。应用将按「记忆权限」中的设置，分享你的提问、工具运行状态和最终回答，并接收相关记忆。如果已连接其他账号，将切换到当前账号。
-              </>
-            ) : (
-              <>这个应用将无法在这台电脑上读取或添加你的记忆。已保存的记忆和对话会保留。</>
-            )
-          }
-          busy={connect.isPending}
-          error={connect.error}
-          onCancel={() => setPending(undefined)}
-          onConfirm={() => connect.mutate(pending)}
-        />
-      )}
+      <small>关闭窗口后，接入设置仍然有效。你可以在「记忆权限」中调整访问范围。</small>
+      {confirmation}
     </>
   )
 }

@@ -10,7 +10,7 @@ const config = createRequire(import.meta.url)('../../tailwind.config.cjs')
 // jsdom alone cannot tell a regular border-radius from a WebKit curve.
 test('panel borders and item highlights follow their own contours in both themes', async () => {
   const content = [
-    { raw: 'rounded-dialog rounded-item rounded-md rounded-full', extension: 'html' },
+    { raw: 'rounded-dialog rounded-control rounded-detail rounded-popup rounded-item rounded-md rounded-full', extension: 'html' },
   ]
   const { root } = await postcss([tailwind({ ...config, content })]).process(
     '@tailwind base; @tailwind utilities;',
@@ -25,14 +25,14 @@ test('panel borders and item highlights follow their own contours in both themes
     })
     return matches
   }
-  for (const selector of ['.rounded-item', '.rounded-md']) {
-    expect(values(selector, 'border-radius')).toContain('var(--radius-item)')
+  for (const role of ['control', 'item', 'popup', 'dialog', 'detail', 'md']) {
+    const selector = '.rounded-' + role
+    const token = role === 'md' ? 'item' : role
+    expect(values(selector, 'border-radius')).toContain('var(--radius-' + token + ')')
+    expect(values(selector, 'border-radius')).toContain('var(--span-' + token + ')')
     expect(values(selector, 'corner-shape')).toContain('var(--corner-shape)')
-    expect(values(selector, '-webkit-mask-box-image')).toContain('var(--mask-item)')
+    expect(values(selector, '-webkit-mask-box-image')).toContain('var(--mask-' + token + ')')
   }
-  expect(values('.rounded-dialog', 'border-radius')).toContain('var(--radius-dialog)')
-  expect(values('.rounded-dialog', 'corner-shape')).toContain('var(--corner-shape)')
-  expect(values('.rounded-dialog', '-webkit-mask-box-image')).toContain('var(--mask-dialog)')
   for (const [surface, color] of [
     ['item', 'ring'],
     ['dialog', 'border'],
@@ -41,8 +41,8 @@ test('panel borders and item highlights follow their own contours in both themes
     const path = decodeURIComponent(mask).match(/<path d="([^"]+)"/)?.[1]
     expect(path).toContain(' c ')
     const token = '--curve-' + surface + '-' + color
-    const [dark] = values(':root', token)
-    const [light] = values(":root[data-theme='light']", token)
+    const [light] = values(':root', token)
+    const [dark] = values(":root[data-theme='dark']", token)
     expect(dark).not.toBe(light)
     for (const stroke of [dark, light]) {
       expect(decodeURIComponent(stroke)).toContain(`d="${path}" fill="none" stroke="#`)

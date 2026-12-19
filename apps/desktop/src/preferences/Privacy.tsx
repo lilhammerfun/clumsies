@@ -4,17 +4,11 @@ import { Toggle } from './Setting'
 
 export function Privacy({ values, busy, update }: SettingsProps) {
   const { status } = useLibrary()
-  const services = [
-    status.system_one && 'SystemOne（' + status.system_one + '）',
-    status.extractor && '记忆提取服务（' + status.extractor + '）',
-  ]
-    .filter(Boolean)
-    .join(' 和 ')
   return (
     <>
       <Toggle
         label="记录新对话"
-        description="关闭后，Clumsies 不再保存新的对话、反馈和检索记录，也会暂停导入和自动清理。"
+        description="关闭后，Clumsies 不再保存新的对话、反馈和检索记录，也会暂停导入、模型提取和自动清理。"
         checked={values.observe}
         disabled={busy}
         change={(observe) => update(observe ? { observe } : { observe, external_analysis: false })}
@@ -28,7 +22,7 @@ export function Privacy({ values, busy, update }: SettingsProps) {
       />
       <Toggle
         label="保留对话原文"
-        description="关闭后，新对话仍可生成记忆和摘要。已经保存的原文会保留。"
+        description="关闭后，模型提取和反馈分析会暂停。已经保存的原文会保留。"
         checked={values.keep_originals}
         disabled={busy}
         change={(keep_originals) =>
@@ -42,22 +36,23 @@ export function Privacy({ values, busy, update }: SettingsProps) {
         disabled={busy || !values.recall}
         change={(quote_originals) => update({ quote_originals })}
       />
-      <Toggle
-        label="允许外部服务分析对话"
-        description={
-          !services
-            ? '尚未配置外部服务。Clumsies 会在这台电脑上提取记忆、识别反馈。'
-            : !values.observe || !values.keep_originals
-              ? '请先开启「记录新对话」和「保留对话原文」。'
-              : '开启后，相关对话片段会发送给 ' + services + '。'
-        }
-        checked={values.external_analysis}
-        disabled={
-          busy ||
-          (!values.external_analysis && (!services || !values.observe || !values.keep_originals))
-        }
-        change={(external_analysis) => update({ external_analysis })}
-      />
+      {status.system_one && (
+        <Toggle
+          label="分析对话反馈"
+          description={
+            !values.observe || !values.keep_originals
+              ? '需要开启「记录新对话」和「保留对话原文」。'
+              : status.system_one_mode === 'background'
+                ? `将新对话的片段发送给 ${status.system_one}，在后台判断你对回答的反馈。手动导入的对话不参与。`
+                : `将对话片段发送给 ${status.system_one}，判断你对回答的反馈。包括手动导入的对话。`
+          }
+          checked={values.external_analysis}
+          disabled={
+            busy || (!values.external_analysis && (!values.observe || !values.keep_originals))
+          }
+          change={(external_analysis) => update({ external_analysis })}
+        />
+      )}
     </>
   )
 }

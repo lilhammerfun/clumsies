@@ -127,7 +127,7 @@ function EventRow({
   const hint = [who, date].filter(Boolean).join(' ')
   const body = (
     <div className="source">
-      {note && <small className="text-wood">{note}</small>}
+      {note && <small className="text-highlight">{note}</small>}
       {openConversation && o.actor !== 'user' && <small>{actors[o.actor]}</small>}
       {accessible && <Original event={event} />}
       {context && <small>对话所在项目 {o.observed_in?.name}</small>}

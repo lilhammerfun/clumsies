@@ -1,6 +1,6 @@
 //! A bounded view of current personal knowledge for the owner. Read through
 //! the existing projections without invoking agent recall or creating offers.
-use super::{Connection, Result, RuleError, Store, entities, lookup, store};
+use super::{Result, RuleError, Store, entities, lookup, store};
 use clumsies_bridge::library::{
     Collection, FieldValue, GraphEdge, GraphMatches, GraphPoint, GraphSlice, GraphTarget,
     NodeField, NodeProfile, Page, Query,
@@ -10,7 +10,7 @@ use clumsies_memory::{
     knowledge::Validity,
     record::{Document, Fact},
     text,
-    world::{Entity, NodeAttribute},
+    world::{Claim, Entity, NodeAttribute},
 };
 use hawdb::Value;
 use std::collections::HashSet;
@@ -24,24 +24,14 @@ impl Store {
     pub async fn graph_overview(&self) -> Result<GraphSlice> {
         self.read(|tx| {
             let mut view = View::default();
-            for filter in [
-                "kind='knowledge' AND status='active'",
-                "kind='knowledge' AND status IN ('candidate','needs_clarification')",
-                "kind='experience'",
-            ] {
-                let rows = tx.rows(
-                    &format!(
-                        "SELECT id,version,content,digest,compressed FROM records
-                         WHERE deleted=false AND {filter} ORDER BY changed DESC,seq DESC LIMIT $1"
-                    ),
-                    &[Value::Int(OVERVIEW as i64)],
-                )?;
-                for row in &rows {
-                    view.include(&store::decode(row)?);
-                }
-                if !view.slice.nodes.is_empty() {
-                    break;
-                }
+            let rows = tx.rows(
+                "SELECT id,version,content,digest,compressed FROM records
+                 WHERE deleted=false AND kind='knowledge' AND status='active'
+                 ORDER BY changed DESC,seq DESC LIMIT $1",
+                &[Value::Int(OVERVIEW as i64)],
+            )?;
+            for row in &rows {
+                view.include(&store::decode(row)?);
             }
             Ok(view.slice)
         })
@@ -97,31 +87,18 @@ impl Store {
                 }
                 GraphTarget::Knowledge { id } => {
                     let doc = store::get(tx, id)?;
-                    let Fact::Knowledge(k) = &doc.fact else {
+                    if !matches!(doc.fact, Fact::Knowledge(_)) {
                         return Err(RuleError::InvalidTarget.into());
-                    };
+                    }
                     view.selected = Some(id);
                     view.include(&doc);
-                    // Keep a searched edge visible even when neither endpoint
-                    // occurs in the recent overview. Never resurrect stale links.
-                    if k.current().validity == Validity::Active
-                        && let Some(claim) = &k.current().meaning.claim
-                    {
-                        let mut seen = HashSet::new();
-                        for (_, entity) in claim
-                            .entities()
-                            .filter(|(role, e)| {
-                                *role != "observed_in" && e.kind != "alias" && seen.insert(e.id())
-                            })
-                            .take(3)
-                        {
-                            for other in entities::active_documents(tx, entity.id(), 0, 6)? {
-                                view.include(&other);
-                            }
-                        }
+                }
+                GraphTarget::Experience { id } => {
+                    // Sources are inspected in the detail panel, without changing the graph.
+                    if !matches!(store::get(tx, id)?.fact, Fact::Experience(_)) {
+                        return Err(RuleError::InvalidTarget.into());
                     }
                 }
-                GraphTarget::Experience { id } => view.conversation(tx, id, offset)?,
             }
             Ok(view.slice)
         })
@@ -133,7 +110,6 @@ impl Store {
 struct View {
     slice: GraphSlice,
     selected: Option<Id>,
-    documents: HashSet<Id>,
     entities: HashSet<Id>,
 }
 
@@ -163,118 +139,91 @@ impl View {
         });
     }
 
-    fn include(&mut self, doc: &Document) {
-        let id = doc.id;
-        if self.full() || !self.documents.insert(id) {
+    fn attribute(&mut self, id: Id, claim: &Claim) {
+        let Some(subject) = claim.participants.iter().find(|p| p.role == "subject") else {
             return;
+        };
+        let owner = &subject.entity;
+        self.entity(owner);
+        if self.selected == Some(id) {
+            // Direct search for an attribute locates its owner and that one field.
+            self.slice.profile = Some(NodeProfile {
+                id: owner.id(),
+                fields: vec![],
+                state: None,
+            });
         }
-        match &doc.fact {
-            Fact::Knowledge(k) => {
-                let r = k.current();
-                let m = &r.meaning;
-                let current = m
-                    .claim
-                    .as_deref()
-                    .filter(|_| r.validity == Validity::Active);
-                let mut links = Vec::new();
-                if let Some(c) = current {
-                    let mut seen = HashSet::new();
-                    links.extend(c.entities().filter(|(role, e)| {
-                        *role != "observed_in" && e.kind != "alias" && seen.insert(e.id())
-                    }));
-                    for (_, e) in &links {
-                        self.entity(e);
-                    }
-                    if let Some(profile) = &mut self.slice.profile
-                        && let Some((_, subject)) = links
-                            .iter()
-                            .find(|(role, e)| *role == "subject" && e.id() == profile.id)
-                    {
-                        let value = match &c.attribute {
-                            Some(NodeAttribute::Label { value }) => Some(FieldValue::Label {
-                                value: value.clone(),
-                            }),
-                            Some(NodeAttribute::Property { name, value }) => {
-                                Some(FieldValue::Property {
-                                    name: name.clone(),
-                                    value: value.clone(),
-                                })
-                            }
-                            None if c.predicate == "also_known_as" => {
-                                subject.aliases.first().map(|value| FieldValue::Alias {
-                                    value: value.clone(),
-                                })
-                            }
-                            None => None,
-                        };
-                        if let Some(value) = value {
-                            profile.fields.push(NodeField { memory: id, value });
-                        }
-                    }
-                    // A scalar belongs to the subject. Keep its source
-                    // selectable when opened directly from a search result.
-                    if (c.attribute.is_some() || c.predicate == "also_known_as")
-                        && self.selected != Some(id)
-                    {
-                        return;
-                    }
-                    // A binary fact is the edge itself. More complex claims
-                    // and instructions retain their own selectable node.
-                    if !c.is_instruction()
-                        && links.len() == 2
-                        && let Some((_, subject)) =
-                            links.iter().find(|(role, _)| *role == "subject")
-                        && let Some((_, object)) = links.iter().find(|(role, _)| *role == "object")
-                    {
-                        self.edge(subject.id(), object.id(), &c.predicate, id);
-                        return;
-                    }
-                    for (role, e) in &links {
-                        if *role == "subject" {
-                            self.edge(e.id(), id, &c.predicate, id)
-                        } else {
-                            self.edge(id, e.id(), role, id)
-                        }
-                    }
+        let Some(profile) = self.slice.profile.as_mut().filter(|p| p.id == owner.id()) else {
+            return;
+        };
+        let value = match &claim.attribute {
+            Some(NodeAttribute::Label { value }) => FieldValue::Label {
+                value: value.clone(),
+            },
+            Some(NodeAttribute::Property { name, value }) => FieldValue::Property {
+                name: name.clone(),
+                value: value.clone(),
+            },
+            None => {
+                let Some(value) = owner.aliases.first() else {
+                    return;
+                };
+                FieldValue::Alias {
+                    value: value.clone(),
                 }
-                self.slice.nodes.push(GraphPoint {
-                    target: GraphTarget::Knowledge { id },
-                    label: text::short(&m.title, 120),
-                    category: m.topic.clone(),
-                    validity: Some(r.validity),
-                });
             }
-            Fact::Experience(e) => self.slice.nodes.push(GraphPoint {
-                target: GraphTarget::Experience { id },
-                label: text::short(&e.goal, 120),
-                category: e.host.clone(),
-                validity: None,
-            }),
-            _ => {}
-        }
+        };
+        profile.fields.push(NodeField { memory: id, value });
     }
 
-    fn conversation(&mut self, tx: &mut Connection, id: Id, offset: u32) -> Result<()> {
-        let doc = store::get(tx, id)?;
-        if !matches!(doc.fact, Fact::Experience(_)) {
-            return Err(RuleError::InvalidTarget.into());
+    fn include(&mut self, doc: &Document) {
+        let Fact::Knowledge(k) = &doc.fact else {
+            return;
+        };
+        let revision = k.current();
+        if self.full() || revision.validity != Validity::Active {
+            return;
         }
-        self.include(&doc);
-        let related = super::detail::related(tx, &doc, offset)?;
-        self.slice.next = related.next;
-        for link in related.items {
-            let m = link.item;
-            if m.validity == Some(Validity::Revoked) {
-                continue;
+        let id = doc.id;
+        let m = &revision.meaning;
+        if let Some(c) = m.claim.as_deref() {
+            if c.attribute.is_some() || c.predicate == "also_known_as" {
+                self.attribute(id, c);
+                return;
             }
-            self.slice.nodes.push(GraphPoint {
-                target: GraphTarget::Knowledge { id: m.id },
-                label: text::short(&m.title, 120),
-                category: m.topic,
-                validity: m.validity,
-            });
-            self.edge(m.id, id, "source", m.id);
+            let mut seen = HashSet::new();
+            let links: Vec<_> = c
+                .entities()
+                .filter(|(role, e)| {
+                    *role != "observed_in" && e.kind != "alias" && seen.insert(e.id())
+                })
+                .collect();
+            for (_, e) in &links {
+                self.entity(e);
+            }
+            // A binary fact is the edge itself. More complex claims
+            // and instructions retain their own selectable node.
+            if !c.is_instruction()
+                && links.len() == 2
+                && let Some((_, subject)) = links.iter().find(|(role, _)| *role == "subject")
+                && let Some((_, object)) = links.iter().find(|(role, _)| *role == "object")
+            {
+                self.edge(subject.id(), object.id(), &c.predicate, id);
+                return;
+            }
+            for (role, e) in &links {
+                if *role == "subject" {
+                    self.edge(e.id(), id, &c.predicate, id)
+                } else {
+                    self.edge(id, e.id(), role, id)
+                }
+            }
         }
-        Ok(())
+        self.slice.nodes.push(GraphPoint {
+            target: GraphTarget::Knowledge { id },
+            label: text::short(&m.title, 120),
+            category: m.topic.clone(),
+            validity: Some(revision.validity),
+        });
     }
 }

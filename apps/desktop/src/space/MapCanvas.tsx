@@ -5,9 +5,17 @@ import { useTheme } from '../shared/appearance'
 import { IconButton, Failure } from '../shared/controls'
 import { mountMap, type Frame, type MapActions } from './runtime'
 
-type Props = Omit<Frame, 'theme'> & Pick<MapActions, 'select' | 'clear'>
+type Props = Omit<Frame, 'theme'> & Pick<MapActions, 'select' | 'clear'> & { busy: boolean }
 
-export default function MapCanvas({ scene, focus, request, select, clear }: Props) {
+export default function MapCanvas({
+  scene,
+  focus,
+  request,
+  inspectorOpen,
+  busy,
+  select,
+  clear,
+}: Props) {
   const host = useRef<HTMLDivElement>(null)
   const canvas = useRef<ReturnType<typeof mountMap> | null>(null)
   const {
@@ -39,8 +47,10 @@ export default function MapCanvas({ scene, focus, request, select, clear }: Prop
     }
   }, [account.library, attempt])
   useEffect(() => {
-    canvas.current?.draw({ scene, focus, request, theme })
-  }, [scene, focus, request, theme, attempt])
+    // Keep the last frame during navigation instead of flashing the overview.
+    if (busy) return
+    canvas.current?.draw({ scene, focus, request, inspectorOpen, theme })
+  }, [scene, focus, request, inspectorOpen, theme, attempt, busy])
   return (
     <>
       <div ref={host} className="graph-host" role="img" aria-label="记忆关系图" />

@@ -38,13 +38,24 @@ const page: GraphSlice = {
   edges: [{ source: 'project', target: 'tech', predicate: 'uses', memory: 'fact' }],
   next: null,
 }
-function mount({ signedOut = vi.fn(), pending = 0, indexError = '' } = {}) {
+function mount({
+  signedOut = vi.fn(),
+  pending = 0,
+  indexError = '',
+  access = {},
+  experiences = 0,
+  memories = 0,
+} = {}) {
   const library = {
     account: { library: 'owner', username: 'example@example.org' },
     sync: { pending },
     index: { last_error: indexError },
-    settings: { values: { hosts: [], observe: true, sync: true, sync_originals: false } },
+    settings: {
+      values: { hosts: [], observe: true, keep_originals: true, sync: true, sync_originals: false, ...access },
+    },
     generation: 1,
+    experiences,
+    memories,
   } as unknown as Library
   const status: Status = { library, version: '1', server: '', system_one: null, extractor: null }
   return render(
@@ -378,11 +389,34 @@ test('a failed overview offers a retry instead of presenting a new library', asy
 test('an empty account offers connection and import without example memories', async () => {
   fake.request.mockResolvedValue({ nodes: [], edges: [], next: null })
   mount()
-  expect(await screen.findByRole('button', { name: '开始接入' })).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Codex' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '连接模型' })).toBeTruthy()
   expect(screen.getByRole('button', { name: '导入会话' })).toBeTruthy()
   expect(screen.queryByRole('img', { name: '记忆关系图' })).toBeNull()
   expect(fake.draw).not.toHaveBeenCalled()
 })
+
+test.each([
+  [true, true, 300, '允许记录对话和查找记忆'],
+  [true, false, 300, '仅允许记录对话'],
+  [true, true, 0, '仅允许记录对话'],
+  [false, true, 300, '仅允许查找记忆'],
+  [false, false, 300, '记录和检索均已暂停'],
+] as const)(
+  '接入设置反映记录 %s、检索 %s 和时间上限 %i',
+  async (observe, recall, budget_ms, label) => {
+    const user = userEvent.setup()
+    mount({ access: { hosts: ['codex'], observe, recall, budget_ms } })
+    await user.click(screen.getByRole('button', { name: /账号菜单/ }))
+    await user.click(await screen.findByRole('menuitem', { name: '设置' }))
+    const dialog = within(await screen.findByRole('dialog', { name: '设置' }))
+    await user.click(dialog.getByRole('button', { name: '接入与导入' }))
+    expect(dialog.getByText(label)).toBeTruthy()
+    expect(dialog.getByRole('button', { name: '断开' })).toBeTruthy()
+    expect(dialog.getByRole('button', { name: '接入' })).toBeTruthy()
+    expect(dialog.queryByText(/\/hooks|再开始新对话/)).toBeNull()
+  },
+)
 
 test('the title bar keeps search and account actions separate from window dragging', async () => {
   const user = userEvent.setup()
@@ -444,4 +478,123 @@ test('sign-out warns about pending uploads and sends no request until confirmati
   await user.click(within(confirm).getByRole('button', { name: '退出登录' }))
   await waitFor(() => expect(signedOut).toHaveBeenCalledWith(false))
   expect(fake.request).toHaveBeenCalledWith('logout')
+})
+
+test('a library with only conversations can browse sources without drawing prompt nodes', async () => {
+  const user = userEvent.setup()
+  fake.request.mockResolvedValueOnce({
+    nodes: [
+      {
+        target: { kind: 'experience', id: 'chat' },
+        label: '## Prompt',
+        category: 'codex',
+        validity: null,
+      },
+    ],
+    edges: [],
+    next: null,
+  })
+  mount({ experiences: 41, access: { hosts: ['codex'] } })
+  expect(await screen.findByRole('button', { name: '连接模型' })).toBeTruthy()
+  expect(screen.getByText(/查看 41 段对话/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: '查看对话' }))
+  expect(screen.queryByText('等待第一段对话')).toBeNull()
+  expect(fake.draw).not.toHaveBeenCalled()
+  await waitFor(() =>
+    expect(fake.request).toHaveBeenCalledWith(
+      'graph_search',
+      expect.objectContaining({ collection: 'experiences', text: '' }),
+    ),
+  )
+})
+
+test('opening an edge source keeps its endpoints and focus, with no conversation graph request', async () => {
+  const user = userEvent.setup()
+  const edge = { kind: 'knowledge', id: 'fact' } as const
+  const detail = memoryDetail('fact', '星河使用 Tauri')
+  detail.observations.items.push({
+    id: 'event',
+    version: '1',
+    availability: 'not_collected',
+    original_version: null,
+    observation: {
+      experience: 'chat',
+      actor: 'user',
+      source: { host: 'codex' },
+      occurred_at: 1,
+      seen_at: 1,
+      feedback: [],
+    },
+  })
+  const chat = {
+    ...detail,
+    document: {
+      ...detail.document,
+      id: 'chat',
+      fact: {
+        kind: 'experience',
+        data: { goal: '来源对话', started_at: 1, protected: false, host: 'codex' },
+      },
+    },
+  }
+  fake.request.mockImplementation(async (op, args) => {
+    if (op === 'detail') return args.id === 'fact' ? detail : chat
+    if (op === 'graph_overview')
+      return {
+        ...page,
+        nodes: [...page.nodes, { ...page.nodes[1], target: { kind: 'entity', id: 'other' } }],
+      }
+    return page
+  })
+  mount()
+  await screen.findByRole('img', { name: '记忆关系图' })
+  act(() => fake.actions!.select(edge))
+  expect(await screen.findByText('未保存原文')).toBeTruthy()
+  const frame = fake.draw.mock.lastCall?.[0]
+  expect(frame.scene.nodes).toEqual(page.nodes)
+  expect(frame.focus).toEqual(edge)
+  await user.click(await screen.findByRole('button', { name: '打开对话' }))
+  expect(await screen.findByRole('heading', { name: '来源对话' })).toBeTruthy()
+  expect(fake.draw.mock.lastCall?.[0]).toMatchObject({
+    focus: edge,
+    request: frame.request,
+    scene: frame.scene,
+  })
+  expect(fake.request.mock.calls.filter(([op]) => op === 'graph_neighbors')).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: '返回' }))
+  expect(await screen.findByRole('heading', { name: '星河使用 Tauri' })).toBeTruthy()
+})
+
+test('overview groups connected facts and preserves the current page on return', async () => {
+  const user = userEvent.setup()
+  const items = Array.from({ length: 6 }, (_, i) => ({
+    ...page.nodes[1],
+    target: { kind: 'entity', id: 'n' + i },
+    label: '工具' + i,
+  }))
+  const extra = { source: 'n0', target: 'n1', predicate: 'uses', memory: 'separate' }
+  const edges = items.slice(2).map((point, i) => ({
+    ...page.edges[0],
+    target: point.target.id,
+    memory: 'fact-' + i,
+  }))
+  const near = { ...page.edges[0], predicate: 'depends_on', memory: 'near' }
+  const graph = {
+    nodes: [...page.nodes, ...items],
+    edges: [page.edges[0], extra, ...edges, near],
+    next: null,
+  }
+  fake.request.mockImplementation(async (op) => (op === 'graph_overview' ? graph : page))
+  mount()
+  await screen.findByRole('img', { name: '记忆关系图' })
+  expect(fake.draw.mock.lastCall?.[0].scene.edges).toEqual([page.edges[0], ...edges, near])
+  await user.click(screen.getByRole('button', { name: '下一组' }))
+  expect(fake.draw.mock.lastCall?.[0].scene.edges).toEqual([extra])
+  act(() => fake.actions!.select(orion))
+  await screen.findByRole('button', { name: 'Tauri' })
+  expect(fake.draw.mock.lastCall?.[0].scene.edges).toEqual(page.edges)
+  act(() => fake.actions!.clear())
+  expect(fake.draw.mock.lastCall?.[0].scene.edges).toEqual([extra])
+  await user.click(screen.getByRole('button', { name: '上一组' }))
+  expect(fake.draw.mock.lastCall?.[0].scene.edges).toHaveLength(6)
 })

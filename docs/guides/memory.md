@@ -8,6 +8,10 @@ Suppose you asked for a short explanation and got another table. Find that conve
 
 ## Inspect a node or a relationship
 
+The graph shows active knowledge. In a “uses” relationship, the arrow points from the user of a technology to that technology. Select an object to see its immediate neighbors. Use the controls at the lower left to browse additional groups. Clear the search to return to the overview.
+
+A library with recorded conversations can still have an empty graph. Select **查看对话** (view conversations) to browse those records. When you open a conversation from a relationship, the original messages appear in the side panel and the relationship stays in view.
+
 Search for Tauri and select its name to see its labels, aliases, and properties. Select a property to trace its source. To check why the agent thinks Glimpse uses Tauri, select the line between the two nodes and expand **查看原话** (original wording).
 
 Each has its own **记忆历程** (memory history). The agent can encounter Tauri often while gradually forgetting that Glimpse uses it. Strength estimates how readily the memory comes to mind. Check the original wording to judge accuracy.
@@ -53,9 +57,9 @@ The same version and time limit must have failures with at least two distinct cu
 
 ## Control what leaves the device
 
-Under **设置 → 记忆权限**, control recording, retention of original messages, access to memories, permission to quote and permission to send text for external analysis.
+Under **设置 → 记忆权限**, control recording, retention of originals, recall, quoting and feedback analysis. Use [设置 → 语言模型](./agent-runtime#model) to authorize knowledge extraction separately. Turning off recording or original retention pauses extraction. Test and authorize the model again to resume.
 
 - Turn off **记录新对话** to stop recording. Authorized apps can still look up memories. Clumsies stops storing new experiences, query fingerprints and recall history. Imports and automatic cleanup pause.
 - **设置 → 账号与同步** controls sync. By default, Clumsies syncs memories, summaries and source information. Summaries can contain excerpts. Enable **同步对话原文** to include original messages, including those already saved locally. Turning it off stops future transfers and leaves existing copies in place.
 
-Sync sends the data you select to the Clumsies cloud. A privileged server or device administrator can read stored content. Signing out clears local credentials while keeping the local library. Use separate operating system accounts on shared computers.
+Sync sends the data you select to the Clumsies cloud. A privileged server or device administrator can read stored content. Signing out clears the login credential and retains the library and locally saved model connection. Use separate operating system accounts on shared computers.

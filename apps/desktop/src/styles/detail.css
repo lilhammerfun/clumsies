@@ -1,44 +1,15 @@
-.inspector {
-  @apply absolute z-[1] flex min-h-0 flex-col overflow-hidden border bg-popover shadow-lg;
-  --panel-padding: calc(var(--radius-dialog) - var(--radius-item) - 1px);
+.inspector-frame {
+  @apply absolute z-[1] flex;
   top: var(--space-inset);
   right: var(--space-inset);
   width: min(clamp(306px, 32vw, 408px), 100% - 2 * var(--space-inset));
   max-height: calc(100% - 2 * var(--space-inset) - 56px);
 }
-.inspector[hidden] { display: none; }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  @media not all and (prefers-reduced-transparency: reduce) {
-    .inspector {
-      --glass-tint: rgb(32 31 29 / 55%);
-      --glass-highlight: rgb(255 251 239 / 7%);
-      --glass-stroke: rgb(255 249 232 / 14%);
-      --glass-shadow: rgb(0 0 0 / 24%);
-      --glass-filter: blur(12px) saturate(145%) brightness(1.1);
-      --emphasis: rgb(255 248 232 / 8%);
-      background:
-        radial-gradient(125% 80% at 0 0, var(--glass-highlight), transparent 53%),
-        linear-gradient(150deg, transparent 65%, var(--glass-highlight) 125%),
-        var(--glass-tint);
-      border-color: var(--glass-stroke);
-      -webkit-backdrop-filter: var(--glass-filter);
-      backdrop-filter: var(--glass-filter);
-      box-shadow:
-        inset 0 1px 0 var(--glass-stroke),
-        inset 0 -1px 0 var(--glass-highlight),
-        inset 0 0 9px var(--glass-highlight),
-        0 12px 36px -8px var(--glass-shadow);
-    }
-    :root[data-theme='light'] .inspector {
-      --glass-tint: rgb(255 254 249 / 65%);
-      --glass-highlight: rgb(255 255 255 / 55%);
-      --glass-stroke: rgb(255 255 255 / 90%);
-      --glass-shadow: rgb(48 40 30 / 16%);
-      --glass-filter: blur(12px) saturate(135%);
-      --emphasis: rgb(49 41 27 / 7%);
-    }
-  }
+.inspector {
+  @apply relative flex min-h-0 w-full min-w-0 flex-col overflow-hidden border bg-popover shadow-popup;
+  --panel-padding: 12px;
 }
+.inspector[hidden] { display: none; }
 .detail {
   @apply relative min-h-0 overflow-y-auto;
   padding: 0 var(--panel-padding) var(--panel-padding);
@@ -86,7 +57,7 @@
 .node-identity .statement { @apply text-[15px] font-medium leading-5 tracking-normal; }
 .node-marker { @apply mr-1 grid size-4 shrink-0 place-items-center; }
 .node-marker::before {
-  @apply size-2.5 rounded-full bg-ring;
+  @apply size-2.5 rounded-detail bg-highlight;
   content: '';
   box-shadow: 0 0 0 1px var(--popover), 0 0 0 3px var(--input);
 }
@@ -103,7 +74,7 @@
   @apply flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] font-normal leading-5 text-muted-foreground;
 }
 .node-heading .meta { @apply mt-1.5; }
-.node-heading .restriction { @apply mt-1 text-[13px] leading-5 text-wood; }
+.node-heading .restriction { @apply mt-1 text-[13px] leading-5 text-highlight; }
 .node-heading .notice { @apply mb-0 mt-2; }
 .detail-items:not(:empty)::before {
   content: '';
@@ -118,7 +89,7 @@
 .connection-label {
   padding-inline: var(--item-padding-x);
 }
-.connection-group h3 svg:first-child { @apply size-4 shrink-0 text-wood; }
+.connection-group h3 svg:first-child { @apply size-4 shrink-0 text-highlight; }
 .connection-group .connection-toggle:is(:hover, :focus-visible, [aria-expanded=true]) {
   @apply text-foreground;
 }
@@ -133,7 +104,7 @@
   margin-inline-start: calc(28px + var(--item-padding-x));
 }
 .connection-preview .linked {
-  @apply text-[13px] text-wood;
+  @apply text-[13px] text-highlight;
 }
 .connection-preview .linked strong { @apply line-clamp-3 font-normal; }
 .connection-preview .error, .connection-preview .loading, .connection-preview > p {
@@ -143,7 +114,7 @@
 .detail-items { @apply flex flex-col gap-0.5; }
 .linked strong { @apply line-clamp-2 whitespace-normal font-medium; }
 .linked small { @apply whitespace-normal text-xs; }
-.disclosure > button[aria-expanded=true] svg:first-child { @apply text-wood; }
+.disclosure > button[aria-expanded=true] svg:first-child { @apply text-highlight; }
 .disclosure-body { padding-block: 4px; }
 .disclosure-body > .disclosure, .disclosure-body > .linked { margin-block: 2px; }
 .disclosure-body > .linked, .disclosure-body > .disclosure {
@@ -157,7 +128,7 @@
   padding-inline: var(--item-padding-x);
 }
 .related-group .shared-subject { @apply mt-1; }
-.shared-subject strong { @apply font-medium text-wood; }
+.shared-subject strong { @apply font-medium text-highlight; }
 .related-group .linked small { @apply mt-0.5 gap-x-2.5; }
 .related-group .memory-excerpt { @apply line-clamp-2 w-full; }
 .attributes, .keywords { padding: 4px var(--item-padding-x); }
@@ -176,12 +147,12 @@
 .source > small, .provided > small { @apply block text-[13px] leading-5; }
 .source > .linked { @apply mt-1; }
 .source blockquote, .provided blockquote {
-  @apply my-1 whitespace-pre-wrap border-l-2 border-wood pl-3 leading-[1.6];
+  @apply my-1 whitespace-pre-wrap border-l-2 border-highlight pl-3 leading-[1.6];
 }
 .receipt, .history-entry, .provided { @apply space-y-1; }
 .receipt > p, .history-entry > p, .provided > p { @apply whitespace-pre-wrap leading-[1.55]; }
 .history-entry .rationale, .criteria { @apply text-[13px] leading-5 text-muted-foreground; }
 .receipt summary.ui-item { font-size: 13px; }
 .receipt .criteria p { padding: 4px var(--item-padding-x) 0; }
-.provided .meta { @apply text-wood; }
+.provided .meta { @apply text-highlight; }
 .title-edit { @apply grid grid-cols-[1fr_2fr] gap-3; }

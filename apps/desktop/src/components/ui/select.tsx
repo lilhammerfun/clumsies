@@ -48,7 +48,7 @@ export function SelectField({ name, label, value, options, onChange }: Props) {
         >
           <Select.Popup
             data-slot="select-content"
-            className="w-[var(--anchor-width)] overflow-hidden rounded-popup border bg-popover p-[var(--item-inset)] shadow-xl outline-none"
+            className="w-[var(--anchor-width)] overflow-hidden rounded-popup border bg-popover p-[var(--item-inset)] shadow-popup outline-none"
           >
             <Select.List className="max-h-[min(260px,calc(var(--available-height)-16px))] overflow-y-auto overscroll-contain">
               {options.map(({ value, label, disabled }) => (
@@ -62,7 +62,7 @@ export function SelectField({ name, label, value, options, onChange }: Props) {
                     {label}
                   </Select.ItemText>
                   <Select.ItemIndicator className="ml-auto">
-                    <IconCheck className="size-4 text-wood" />
+                    <IconCheck className="size-4 text-highlight" />
                   </Select.ItemIndicator>
                 </Select.Item>
               ))}

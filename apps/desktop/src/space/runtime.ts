@@ -9,7 +9,7 @@ import {
   type IDragEvent,
   type IPointerEvent,
 } from './engine'
-import { layoutCache } from './layout'
+import { layoutCache, parallelGap } from './layout'
 import { edgeId, focusElements, type Scene } from './model'
 import { drawing, paint, palette, selectionZoom, zoomLevel } from './visuals'
 import type { GraphTarget } from '../data/contracts'
@@ -25,6 +25,7 @@ const SvgRenderer =
 export interface Frame {
   scene: Scene
   focus?: GraphTarget
+  inspectorOpen?: boolean
   theme: string
   request: number
 }
@@ -43,7 +44,6 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
     animation: false,
     autoResize: false,
     zoomRange: [0.22, 3.2],
-    padding: [54, 66, 80, 66],
     ...paint(palette()),
     behaviors: [
       'drag-canvas',
@@ -58,24 +58,16 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
           positions.persist()
         },
       },
-      { type: 'hover-activate', key: 'nearby', degree: 1, state: 'hot', animation: false },
-      {
-        type: 'hover-activate',
-        key: 'pointed-edge',
-        degree: 0,
-        state: 'pointed',
-        animation: false,
-        enable: (event: IPointerEvent) => event.targetType === 'edge',
-      },
-      { type: 'auto-adapt-label', padding: 3, throttle: 72 },
+      { type: 'hover-activate', degree: 0, state: 'hot', animation: false },
     ],
-    transforms: [{ type: 'process-parallel-edges', distance: 28 }],
+    transforms: [{ type: 'process-parallel-edges', distance: parallelGap, mode: 'bundle' }],
   })
   let closed = false
   let ready = false
   let queue = Promise.resolve()
   let last: Frame | undefined
   let signature = ''
+  let inset = -1
   let level = zoomLevel(1)
   const motion = () =>
     document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -120,9 +112,35 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
     }
   })
 
-  async function fit() {
-    await graph.fitView({ when: 'always' }, false)
-    if (graph.getZoom() > 1.12) await graph.zoomTo(1.12, false)
+  // The inspector floats above the canvas. Reserve space in the camera
+  // only, so panning and dragging still work under the floating panel.
+  function padCamera(frame: Frame) {
+    const panel = frame.inspectorOpen && host.closest('.space')?.querySelector('.inspector')
+    const right = panel
+      ? host.getBoundingClientRect().right - panel.getBoundingClientRect().left
+      : 0
+    const next = Math.max(0, Math.min(right, host.clientWidth - 200))
+    if (next === inset) return false
+    inset = next
+    graph.setOptions({ padding: [40, 32 + inset, 72, 32] })
+    return true
+  }
+  async function fit(frame = last) {
+    if (!frame?.scene.nodes.length) return
+    // During a page change fitView can still include the previous page's
+    // shapes. Use only the IDs in this frame for both zoom and centering.
+    const ids = frame.scene.nodes.map((n) => n.target.id)
+    const bounds = ids.map((id) => graph.getElementRenderBounds(id))
+    const span = (axis: number) =>
+      Math.max(...bounds.map((b) => b.center[axis] + b.halfExtents[axis])) -
+      Math.min(...bounds.map((b) => b.center[axis] - b.halfExtents[axis]))
+    const zoom = Math.min(
+      1.1,
+      (host.clientWidth - inset - 64) / Math.max(1, span(0)),
+      (host.clientHeight - 112) / Math.max(1, span(1)),
+    )
+    await graph.zoomTo(zoom, false)
+    await graph.focusElement(ids, false)
   }
   async function emphasize(frame: Frame, locate: boolean) {
     const { scene, focus } = frame
@@ -139,25 +157,33 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
             : ['dimmed']
     }
     await graph.setElementState(states, false)
-    if (!locate || !matches?.primary.length || closed) return
+    if (!locate || closed) return
+    if (!matches?.primary.length) return fit(frame)
+    // A one-sided neighborhood can use the full available width. Center
+    // the group instead of cutting off the outer column or shrinking it.
+    if (scene.nodes.every(({ target }) => primary.has(target.id) || matches.related.has(target.id)))
+      return fit(frame)
     const selected = graph.getElementRenderBounds(matches.primary[0])
     const neighbors = scene.nodes
       .filter(({ target }) => matches.related.has(target.id))
       .map(({ target }) => graph.getElementRenderBounds(target.id))
-    const target = selectionZoom(host, graph.getZoom(), selected, neighbors)
+    const target = selectionZoom(
+      { clientWidth: host.clientWidth - inset, clientHeight: host.clientHeight },
+      graph.getZoom(),
+      selected,
+      neighbors,
+    )
     if (Math.abs(target - graph.getZoom()) > 0.02) await graph.zoomTo(target, false)
     await graph.focusElement([...primary], motion())
   }
 
   async function update(frame: Frame) {
-    const hash = JSON.stringify(frame.scene)
+    const hash = JSON.stringify([frame.focus?.id, frame.scene.nodes, frame.scene.edges])
     const colors = last?.theme !== frame.theme
-    const nextLevel = zoomLevel(ready ? graph.getZoom() : 1)
+    const move = padCamera(frame) || hash !== signature || last?.request !== frame.request
+    const nextLevel = zoomLevel(ready && !move ? graph.getZoom() : 1)
     const repaint = !ready || hash !== signature || colors || level !== nextLevel
-    const move = last?.request !== frame.request || last?.focus?.id !== frame.focus?.id
-    const missing =
-      frame.focus && last?.focus && !focusElements(last.scene, last.focus).primary.length
-    if (!repaint && !move && !missing) return
+    if (!repaint && !move) return
     if (repaint) {
       const p = palette()
       if (colors && ready) {
@@ -166,7 +192,8 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
         graph.setEdge(edge!)
       }
       level = nextLevel
-      graph.setData(drawing(frame.scene, positions.place(frame.scene), p, level))
+      const points = await positions.place(frame.scene, frame.focus?.id)
+      graph.setData(drawing(frame.scene, points, p, level))
       if (!ready) {
         await graph.render()
         // A quick drag can finish before G6's default 100 ms delay.
@@ -176,13 +203,10 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
           drag.setOptions({ dragstartTimeThreshold: 0, dragstartDistanceThreshold: 4 })
         }
         ready = true
-        await fit()
       } else await graph.draw()
       signature = hash
     }
-    if (!closed && ready && last && move && !frame.focus && last.request !== frame.request)
-      await fit()
-    if (!closed) await emphasize(frame, move || !!missing)
+    if (!closed) await emphasize(frame, move)
     last = frame
   }
 
@@ -202,6 +226,7 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
         const [width, height] = graph.getSize()
         if (width !== host.clientWidth || height !== host.clientHeight)
           graph.resize(host.clientWidth, host.clientHeight)
+        if (last) padCamera(last)
         if (last?.focus) await emphasize(last, true)
         else await fit()
         zoomChanged()

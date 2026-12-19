@@ -102,6 +102,19 @@ async fn node_fields_have_independent_sources_corrections_and_revocation() {
             .any(|n| n.category == "alias" || n.label.contains("许可证"))
     );
     assert_eq!(p.fields.len(), 3, "{p:?}");
+    for field in &p.fields {
+        let selected =
+            l.db.graph_neighbors(GraphTarget::Knowledge { id: field.memory }, 0)
+                .await
+                .unwrap();
+        assert_eq!(selected.nodes.len(), 1);
+        assert_eq!(selected.nodes[0].target, GraphTarget::Entity { id: p.id });
+        assert!(selected.edges.is_empty());
+        let profile = selected.profile.unwrap();
+        assert_eq!(profile.id, p.id);
+        assert_eq!(profile.fields.len(), 1);
+        assert_eq!(profile.fields[0].memory, field.memory);
+    }
     let id = property.affected[0];
     assert!(p.fields.iter().any(|f| f.memory == label.affected[0]
         && matches!(&f.value,FieldValue::Label{value} if value=="桌面框架")));

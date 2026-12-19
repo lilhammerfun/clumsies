@@ -1,14 +1,14 @@
 .workspace { @apply flex h-full flex-col; }
 .search-box {
-  @apply flex min-w-0 items-center gap-2 rounded-popup border bg-muted pl-3.5 pr-1 text-muted-foreground transition-colors;
-  height:38px;
+  @apply flex min-w-0 items-center gap-2 rounded-control border border-transparent bg-accent pl-2.5 pr-1 text-muted-foreground transition-colors;
+  height:var(--control-height);
 }
-.search-box:focus-within { border-color:var(--highlight); }
+.search-box:focus-within { border-color:var(--focus); }
 .search-box input {
-  @apply h-full min-w-0 flex-1 bg-transparent px-0.5 text-sm text-foreground placeholder:text-muted-foreground;
+  @apply h-full min-w-0 flex-1 bg-transparent px-0.5 text-[13px] text-foreground placeholder:text-muted-foreground;
   outline:none;
 }
-.search-box button { height:30px; }
+.search-box button { height:26px; }
 .search-box kbd { @apply flex items-center text-xs font-sans; }
 .search-box kbd svg { width:13px; height:13px; }
 .search-box kbd:after { @apply ml-3 h-4 w-px bg-input; content:''; }
@@ -49,6 +49,10 @@
   height:17px;
   background:var(--border);
 }
-.map .more-links { @apply absolute bottom-7 left-6 bg-background hover:bg-muted; }
+.graph-pages {
+  @apply absolute flex items-center gap-1 rounded-popup border bg-background p-0.5 text-xs tabular-nums text-muted-foreground;
+  bottom:var(--space-inset);
+  left:var(--space-inset);
+}
 .graph-error { @apply absolute left-1/2 top-5 w-max max-w-[90%] -translate-x-1/2 rounded-control border bg-background px-4; }
 .more { @apply mx-auto mt-4 flex; }

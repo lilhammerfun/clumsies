@@ -1,5 +1,7 @@
-import type { EdgeData, Graph, GraphData, GraphOptions } from './engine'
+import type { Graph, GraphData, GraphOptions } from './engine'
+import { getSvgPath } from 'figma-squircle'
 import { relationName } from '../shared/knowledge'
+import { nodeBox } from './layout'
 import { edgeId, type Scene } from './model'
 
 export function palette() {
@@ -7,85 +9,71 @@ export function palette() {
   const color = (key: string) => sheet.getPropertyValue('--' + key).trim()
   return {
     paper: color('foreground'),
+    surface: color('panel'),
+    selected: color('selected'),
+    span: parseFloat(color('span-item')) || 12,
+    smoothing: parseFloat(color('corner-smoothing')) || 0.35,
     ink: color('background'),
     soft: color('muted-foreground'),
     line: color('input'),
-    wood: color('highlight'),
+    accent: color('highlight'),
     focus: color('ring'),
     font: sheet.fontFamily,
   }
 }
 type Palette = ReturnType<typeof palette>
 export function paint(p: Palette): Pick<GraphOptions, 'node' | 'edge'> {
-  const active = {
-    opacity: 1,
-    fill: p.wood,
-    stroke: p.ink,
-    lineWidth: 2,
-    halo: true,
-    haloStroke: p.wood,
-    haloStrokeOpacity: 0.36,
-    haloLineWidth: 8,
-    label: true,
-    labelFill: p.paper,
-  }
   const highlight = {
     label: true,
     opacity: 1,
-    stroke: p.wood,
+    stroke: p.accent,
     lineWidth: 1.5,
-    labelFill: p.wood,
+    labelFill: p.accent,
     endArrow: true,
-    endArrowSize: 6,
-    endArrowFill: p.wood,
+    endArrowFill: p.accent,
   }
-  const connected = (edge: EdgeData) =>
-    edge.data?.crowded
-      ? {
-          ...highlight,
-          label: false,
-          stroke: p.wood,
-          lineWidth: 1.2,
-          endArrow: false,
-          opacity: 0.66,
-        }
-      : highlight
   return {
     node: {
-      type: 'circle',
+      type: 'memory-node',
       style: {
         cursor: 'pointer',
         opacity: 1,
+        fill: p.surface,
+        stroke: p.line,
+        lineWidth: 1.25,
+        halo: false,
+        labelFontWeight: 400,
         labelFontFamily: p.font,
-        labelPlacement: 'bottom',
-        labelPadding: [2, 5],
-        labelBackground: true,
-        labelBackgroundFill: p.ink,
-        labelBackgroundRadius: 3,
+        labelFill: p.paper,
+        labelPlacement: 'center',
         labelWordWrap: true,
         labelMaxLines: 2,
       },
       state: {
-        dimmed: { opacity: 0.24 },
-        adjacent: { opacity: 1, fill: p.paper, label: true, labelFill: p.paper },
-        hot: active,
+        dimmed: { opacity: 0.32 },
+        adjacent: { stroke: p.soft },
+        hot: { stroke: p.accent },
         selected: {
-          ...active,
-          fill: p.focus,
-          haloStrokeOpacity: 0.48,
-          haloLineWidth: 12,
+          fill: p.selected,
+          stroke: p.focus,
+          labelFill: p.accent,
+          lineWidth: 1.5,
+          halo: true,
+          haloStroke: p.focus,
+          haloStrokeOpacity: 0.16,
+          haloLineWidth: 5,
           labelFontWeight: 600,
-          labelFill: p.focus,
         },
       },
     },
     edge: {
-      type: 'line',
       style: {
         cursor: 'pointer',
         opacity: 1,
-        stroke: p.line,
-        endArrow: false,
+        stroke: p.soft,
+        endArrow: true,
+        endArrowFill: p.soft,
+        labelOffsetX: 0,
         labelAutoRotate: false,
         labelFill: p.soft,
         labelFontFamily: p.font,
@@ -95,14 +83,13 @@ export function paint(p: Palette): Pick<GraphOptions, 'node' | 'edge'> {
         labelPadding: [2, 6],
       },
       state: {
-        dimmed: { opacity: 0.2 },
-        adjacent: connected,
-        hot: connected,
-        pointed: highlight,
+        dimmed: { opacity: 0.25 },
+        adjacent: highlight,
+        hot: { ...highlight, lineWidth: 2.25 },
         selected: {
           ...highlight,
           stroke: p.focus,
-          lineWidth: 2.1,
+          lineWidth: 2.25,
           labelFill: p.focus,
           endArrowFill: p.focus,
         },
@@ -148,59 +135,47 @@ export function drawing(
   p: Palette,
   level: number,
 ): GraphData {
-  const textScale = 1 / level
-  const markScale = Math.sqrt(textScale)
-  const degrees = new Map<string, number>()
-  for (const link of scene.edges) {
-    for (const id of [link.source, link.target]) degrees.set(id, (degrees.get(id) ?? 0) + 1)
-  }
-  const peak = Math.max(1, ...degrees.values())
-  const crowded = (e: Scene['edges'][number]) =>
-    Math.max(degrees.get(e.source) ?? 0, degrees.get(e.target) ?? 0) > 8
+  // Keep labels legible near the normal zoom range, then scale the entire
+  // object as a unit. Its name always stays inside the hit target.
+  const scale = 1 / Math.min(1.25, Math.max(0.5, level))
   return {
     nodes: scene.nodes.map((n) => {
       const id = n.target.id
       const [x, y] = positions.get(id)!
-      const degree = degrees.get(id) ?? 0
-      const hub = degree >= Math.max(3, peak * 0.65)
-      const hollow = n.target.kind !== 'entity'
-      const size = 15 + Math.min(18, 5 * Math.log2(Math.max(degree, 1)))
+      const label = n.label.replace(/\s+/gu, ' ').trim()
+      const { width, height } = nodeBox(label, scale)
       return {
         id,
-        data: { degree },
         style: {
           x,
           y,
-          size: size * markScale,
-          increasedLineWidthForHitTesting: 14 * textScale,
-          labelOffsetY: 6 * textScale,
-          labelMaxWidth: 208 * textScale,
-          fill: hub ? p.wood : hollow ? p.ink : degree > 1 ? p.paper : p.soft,
-          stroke: hollow ? p.wood : p.ink,
-          lineWidth: hollow ? 1.8 : 2,
-          halo: hub,
-          haloStroke: p.wood,
-          haloStrokeOpacity: 0.24,
-          haloLineWidth: 8,
-          label: level >= 0.5 || hub || degree > 1 || scene.nodes.length <= 18,
-          labelText: n.label,
-          labelFill: hub ? p.wood : p.paper,
-          labelFontWeight: hub ? 550 : 400,
-          labelFontSize: Math.round((hub ? 19 : degree > 1 ? 16 : 14) * textScale),
+          size: [width, height],
+          d: getSvgPath({
+            width,
+            height,
+            cornerRadius: Math.min(p.span * scale, height / 2, width / 2) / (1 + p.smoothing),
+            cornerSmoothing: p.smoothing,
+          }),
+          label: true,
+          labelText: label,
+          labelFontSize: Math.round(16 * scale),
+          labelLineHeight: 20 * scale,
+          labelMaxWidth: width - 18,
+          labelTextOverflow: 'ellipsis',
         },
       }
     }),
     edges: scene.edges.map((e) => ({
       id: edgeId(e),
-      data: { crowded: crowded(e) },
       source: e.source,
       target: e.target,
       style: {
+        endArrowSize: 7 * scale,
+        lineWidth: 1.25 * scale,
+        increasedLineWidthForHitTesting: 12 * scale,
         labelText: relationName(e.predicate),
-        lineWidth: 1.15 * markScale,
-        increasedLineWidthForHitTesting: 11 * textScale,
-        labelFontSize: Math.round(12 * textScale),
-        label: !crowded(e) && (level > 1.19 || (level >= 0.8 && scene.edges.length <= 9)),
+        labelFontSize: Math.round(13 * scale),
+        label: level >= 0.5,
       },
     })),
   }

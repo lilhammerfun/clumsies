@@ -106,7 +106,7 @@ export function DetailView({
           kind={knowledge ? memoryKind(knowledge.current.meaning.claim?.predicate) : '对话'}
           previous={previous}
         >
-          {protectedItem && <IconLock className="size-4 text-wood" aria-label="已保护" />}
+          {protectedItem && <IconLock className="size-4 text-highlight" aria-label="已保护" />}
           <DropdownMenu>
             <DropdownMenuTrigger
               render={

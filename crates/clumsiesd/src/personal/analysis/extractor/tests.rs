@@ -6,10 +6,7 @@ fn material(user: &str) -> Material {
         id: Id::new_v4(),
         occurred_at: 1,
         user: user.into(),
-        goal: String::new(),
         mentions: vec![],
-        action: None,
-        outcome: None,
     }
 }
 
@@ -112,6 +109,7 @@ fn a_local_project_mention_survives_inconsistent_model_categories_and_inverse_ed
     let mut keys = BTreeSet::new();
     for (kind, from, to, relation) in [
         (2, "王蕾", "星河项目", "IS_CREATOR_OF"),
+        (2, "王蕾", "星河项目", "IS_FOUNDING"),
         (1, "星河项目", "王蕾", "FOUNDED_BY"),
     ] {
         let input = json!({"extracted_entities":[
@@ -141,4 +139,12 @@ fn a_local_project_mention_survives_inconsistent_model_categories_and_inverse_ed
         keys.insert(claim.key());
     }
     assert_eq!(keys.len(), 1);
+}
+
+#[test]
+fn a_person_and_a_project_stay_separate_in_a_copular_sentence() {
+    let text = "林岚是远帆项目的维护者。";
+    let mentioned = world::Catalog::default().mentions(text);
+    assert_eq!(mentioned.len(), 1);
+    assert_eq!(mentioned[0].name, "远帆");
 }

@@ -40,6 +40,42 @@ pub(super) enum SourceAccess {
 }
 
 impl Store {
+    /// Hooks may be enabled halfway through a turn. Never create a conversation
+    /// from the remaining tool calls, interrupt or final answer alone.
+    pub async fn hook_follow_up(
+        &self,
+        mut input: ObservationInput,
+        prompt: Option<Id>,
+    ) -> Result<bool> {
+        let at = now();
+        input.validate(at)?;
+        if !matches!(input.actor, Actor::Tool | Actor::Result | Actor::Assistant) {
+            return Err(RuleError::InvalidTarget.into());
+        }
+        input.occurred_at = Some(at);
+        self.write(move |tx| {
+            let session = key(input.source.session_id());
+            let row = match prompt {
+                Some(id) => tx.one(
+                    "SELECT parent FROM records WHERE id=$1 AND session_key=$2
+                     AND kind='observation' AND actor='user' AND deleted=false",
+                    &[key(id), session],
+                )?,
+                None => tx.one(
+                    "SELECT parent FROM records WHERE session_key=$1 AND kind='observation'
+                     AND actor='user' AND deleted=false AND occurred<=$2
+                     ORDER BY occurred DESC,seq DESC LIMIT 1",
+                    &[session, Value::Int(at)],
+                )?,
+            };
+            let Some(row) = row else { return Ok(false) };
+            input.experience = Some(row.id("parent")?);
+            let (receipt, _) = ingest(tx, input, SourceAccess::Host, None, at)?;
+            Ok(!receipt.duplicate)
+        })
+        .await
+    }
+
     pub async fn observe(
         &self,
         input: ObservationInput,
@@ -65,7 +101,12 @@ impl Store {
         let (receipt, pending) = self
             .write(move |tx| ingest(tx, input, access, judgment, at))
             .await?;
-        if review && let Some(job) = pending {
+        // Background feedback is limited to replies from connected hosts.
+        // Import retries use this same path and must not replay earlier conversations.
+        if review
+            && access == SourceAccess::Host
+            && let Some(job) = pending
+        {
             self.reviews.enqueue(job);
         }
         Ok(receipt)
@@ -83,7 +124,10 @@ impl Services {
         if page.is_empty() || page.len() > PAGE_EVENTS {
             return Err(RuleError::Invalid("import batch").into());
         }
-        if self.judge.is_none() || !db.settings().await?.values.external_analysis {
+        if self.judge.is_none()
+            || self.background_judge()
+            || !db.settings().await?.values.external_analysis
+        {
             let inputs = page.clone();
             let batch = db
                 .write(move |tx| {
@@ -217,17 +261,18 @@ fn ingest(
         Some(catalog) => learning::from_message(tx, &event, &input.text, access, at, &catalog)?,
         None => Vec::new(),
     };
-    let mut pending = None;
-    if permissions.external_analysis
-        && permissions.keep_originals
-        && !input.partial
-        && input.actor == Actor::User
+    let full_user = permissions.keep_originals && !input.partial && input.actor == Actor::User;
+    let pending = if full_user
+        && permissions.external_analysis
+        && let Some(ref action) = prior
+        && matches!(&action.fact, Fact::Observation(o) if o.actor.is_action() && o.source.host == event.source.host && o.coverage == Coverage::Full)
     {
-        if let Some(ref action) = prior
-            && matches!(&action.fact, Fact::Observation(o) if o.actor.is_action() && o.source.host == event.source.host && o.coverage == Coverage::Full)
-        {
-            pending = Some(Pending::new(&source, action, settings.version, access));
-        }
+        Some(Pending::new(&source, action, settings.version, access))
+    } else {
+        None
+    };
+    // Importing an old file is not consent to send its contents to the model.
+    if full_user && access == SourceAccess::Host && settings.extraction.is_some_and(|g| g.enabled) {
         tx.exec(
             "INSERT INTO analysis_queue(event_id,version,priority,attempts,next_at)
              VALUES($1,$2,$3,0,$4)",
@@ -237,22 +282,6 @@ fn ingest(
                 Value::Float(event.significance().score().unwrap_or(0.0)),
                 Value::Int(at),
             ],
-        )?;
-    }
-    // A result can arrive after extraction of the original request.
-    // Refresh only the already-authorized user message for this episode.
-    if permissions.external_analysis
-        && permissions.keep_originals
-        && input.actor == Actor::Result
-        && let Some(row) = tx.one(
-            "SELECT id FROM records WHERE parent=$1 AND kind='observation'
-               AND actor='user' AND deleted=false ORDER BY occurred DESC,seq DESC LIMIT 1",
-            &[key(event.experience)],
-        )?
-    {
-        tx.exec(
-            "UPDATE analysis_queue SET attempts=0,next_at=$2 WHERE event_id=$1",
-            &[key(row.id("id")?), Value::Int(at)],
         )?;
     }
     Ok((receipt(&event, false, affected), pending))

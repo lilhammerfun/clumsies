@@ -9,16 +9,30 @@
   }
 }
 
-/* In WebKit, the mask and the border use the same nine-slice geometry. */
-@supports (-webkit-mask-box-image: none) and (not (corner-shape: squircle)) {
+/* A mask clips its own shadow. Only the fallback needs a separate shadow layer. */
+@supports (-webkit-mask-box-image: none) and (not (corner-shape: superellipse(1.5))) {
+  .dialog-frame { filter: drop-shadow(0 20px 40px var(--dialog-shadow)); }
+  .inspector-frame, [data-slot='popup-positioner'] {
+    filter: drop-shadow(0 8px 12px var(--popover-shadow));
+  }
+  [data-slot='dialog-content'], .inspector { box-shadow: none; }
+  .node-marker {
+    background: var(--input);
+    border-radius: var(--radius-detail);
+  }
+  .node-marker::before {
+    border: 1px solid var(--popover);
+    box-sizing: content-box;
+  }
   :is(
     [data-slot='combobox-content'],
     [data-slot='select-content'],
     [data-slot='dropdown-menu-content'],
     [data-slot='dialog-content'],
-    .search-box,
     .inspector,
     .map-controls,
+    .graph-pages,
+    .setup-card,
     .toast,
     .graph-error
   ) {
@@ -40,13 +54,10 @@
     border-image: var(--curve-destructive);
   }
   .search-box:focus-within {
-    border-image: var(--curve-highlight);
+    border-image: var(--curve-ring);
   }
   :is(button.rounded-control, .ui-item):focus-visible {
     border-image: var(--curve-ring);
   }
   .ui-item:focus-visible { box-shadow: none; }
-  [data-slot='popup-positioner'] {
-    filter: drop-shadow(0 8px 16px rgb(0 0 0 / 18%));
-  }
 }

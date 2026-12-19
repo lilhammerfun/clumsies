@@ -39,6 +39,28 @@ async fn ask(lib: &Library, idx: &Index, event: &str, text: &str) -> Outcome {
         .unwrap()
 }
 
+#[tokio::test]
+async fn automatic_recall_skips_tool_only_history_without_erasing_it() {
+    let lib = Library::open().await;
+    let cue = "check_build_pipeline";
+    let orphan = lib.event("old", "tool:1", Actor::Tool, cue).await;
+    let prompt = lib.event("new", "prompt:1", Actor::User, cue).await;
+    let idx = index(&lib);
+    let outcome = ask(&lib, &idx, "query", cue).await;
+    let offered = |id| {
+        outcome
+            .hits
+            .iter()
+            .any(|h| h.reference.id == clumsies_memory::experience::episode_id(id))
+    };
+    assert!(!offered(orphan.experience));
+    assert!(offered(prompt.experience), "{outcome:?}");
+    assert!(matches!(
+        lib.document(orphan.event).await.fact,
+        Fact::Observation(_)
+    ));
+}
+
 /// A fixed target and five independent distractors already exist before
 /// the first question. Only the answer and the user's evaluation follow.
 pub(super) async fn missed_technology() -> (bool, bool, bool) {

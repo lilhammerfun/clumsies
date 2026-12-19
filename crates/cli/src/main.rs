@@ -13,7 +13,7 @@ use clumsies_bridge::{
     ipc::Client,
     library::Query,
     session,
-    settings::Status,
+    settings::{Status, owner_status},
 };
 use clumsies_memory::{Id, experience::Actor, knowledge::Change};
 use serde::{Serialize, de::DeserializeOwned};
@@ -98,9 +98,16 @@ async fn run(command: Action) -> Result<Value> {
     if matches!(command, Action::Stop) {
         return call(&client, None, Command::Shutdown).await;
     }
+    if matches!(command, Action::Status) {
+        // Deserializing an older daemon's reply into Status would invent
+        // model: null and installed_hosts: [] for fields it never provided.
+        return Ok(owner_status(
+            call(&client, None, Command::Status).await?,
+            env!("CARGO_PKG_VERSION"),
+        ));
+    }
     let current = status(&client).await?;
     let command = match command {
-        Action::Status => return encoded(current),
         Action::Login { options } => return account::login(&client, options).await,
         Action::Logout => {
             let account = current.library.map(|l| l.account.library);

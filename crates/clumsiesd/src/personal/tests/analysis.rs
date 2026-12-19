@@ -1,5 +1,6 @@
 mod deferred;
 mod evaluation;
+mod onboarding;
 use super::*;
 use crate::personal::analysis::Services;
 use axum::{Json, Router, extract::State, routing::post};
@@ -172,6 +173,19 @@ async fn external(lib: &Library, enabled: bool) {
         .unwrap();
 }
 
+async fn extraction(lib: &Library, service: Option<&Services>) {
+    let prefs = lib.db.settings().await.unwrap();
+    let grant = service.map(|s| clumsies_bridge::settings::ExtractionGrant {
+        scope: s.extractor.as_ref().unwrap().extraction_scope(),
+        credential: None,
+        enabled: true,
+    });
+    lib.db
+        .set_extraction(prefs.version, grant, store::History::default())
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn judgment_requires_permission_protects_interrupts_and_falls_back() {
     let (service, server) = serve().await;
@@ -263,7 +277,7 @@ async fn a_confident_but_conflicting_model_cannot_turn_other_feedback_into_a_rej
 async fn a_candidate_requires_independent_evidence_and_late_output_cannot_restore_sources() {
     let (service, server) = serve().await;
     let lib = Library::open().await;
-    external(&lib, true).await;
+    extraction(&lib, Some(&service)).await;
     let event = lib
         .event("a", "1", Actor::User, "我在看升级的接口稳定性")
         .await;
@@ -308,7 +322,7 @@ async fn a_candidate_requires_independent_evidence_and_late_output_cannot_restor
     assert_eq!(k.support_count(), 2);
     assert_eq!(k.current().validity, Validity::Active);
     lib.event("d", "4", Actor::User, "不发送的内容").await;
-    external(&lib, false).await;
+    extraction(&lib, None).await;
     assert_eq!(
         lib.count("SELECT count(*) AS n FROM analysis_queue").await,
         0
@@ -361,22 +375,33 @@ async fn analysis_consent_is_bound_to_the_services_that_received_it() {
     let (replacement, server) = serve().await;
     let queued = "SELECT count(*) AS n FROM analysis_queue";
 
-    lib.db.bind_analysis(original.scope()).await.unwrap();
+    lib.db
+        .bind_analysis(original.feedback_scope())
+        .await
+        .unwrap();
     external(&lib, true).await;
+    extraction(&lib, Some(&original)).await;
     lib.event("before", "1", Actor::User, "先核对接口变化")
         .await;
     let granted = lib.db.settings().await.unwrap();
     assert_eq!(lib.count(queued).await, 1);
 
-    lib.db.bind_analysis(original.scope()).await.unwrap();
+    lib.db
+        .bind_analysis(original.feedback_scope())
+        .await
+        .unwrap();
     assert_eq!(lib.db.settings().await.unwrap(), granted);
     assert_eq!(lib.count(queued).await, 1);
 
-    lib.db.bind_analysis(replacement.scope()).await.unwrap();
+    lib.db
+        .bind_analysis(replacement.feedback_scope())
+        .await
+        .unwrap();
     let fresh = lib.db.settings().await.unwrap();
     assert!(!fresh.values.external_analysis);
     assert_ne!(fresh.version, granted.version);
-    assert_eq!(lib.count(queued).await, 0);
+    assert_eq!(lib.count(queued).await, 1);
+    assert_eq!(fresh.extraction, granted.extraction);
     assert!(
         lib.db
             .configure(granted.version, granted.values)
@@ -387,7 +412,10 @@ async fn analysis_consent_is_bound_to_the_services_that_received_it() {
     external(&lib, true).await;
     assert!(!replacement.extract_next(&lib.db, None).await.unwrap());
     assert_eq!(server.calls.load(Ordering::SeqCst), 0);
-    lib.db.bind_analysis(other_route.scope()).await.unwrap();
+    lib.db
+        .bind_analysis(other_route.feedback_scope())
+        .await
+        .unwrap();
     assert!(!lib.db.settings().await.unwrap().values.external_analysis);
     assert_eq!(
         lib.count("SELECT count(*) AS n FROM records WHERE kind='original'")
@@ -401,7 +429,7 @@ async fn graph_extraction_requires_grounded_entities_and_independent_support() {
     let (service, server) = serve().await;
     server.graph.store(true, Ordering::SeqCst);
     let l = Library::open().await;
-    external(&l, true).await;
+    extraction(&l, Some(&service)).await;
     for n in 1..=2 {
         l.event(&n.to_string(), "user", Actor::User, "星河是由王蕾创建的。")
             .await;
@@ -435,7 +463,7 @@ async fn opt_out_during_entity_extraction_cancels_the_relation_request() {
     server.graph.store(true, Ordering::SeqCst);
     server.pause.store(true, Ordering::SeqCst);
     let l = Library::open().await;
-    external(&l, true).await;
+    extraction(&l, Some(&service)).await;
     l.event("test", "1", Actor::User, "星河是由王蕾创建的。")
         .await;
     let db = l.db.clone();
@@ -443,7 +471,7 @@ async fn opt_out_during_entity_extraction_cancels_the_relation_request() {
     tokio::time::timeout(Duration::from_secs(3), server.started.notified())
         .await
         .unwrap();
-    external(&l, false).await;
+    extraction(&l, None).await;
     server.resume.notify_one();
     worker.await.unwrap().unwrap();
     assert_eq!(server.calls.load(Ordering::SeqCst), 1);
@@ -459,14 +487,15 @@ async fn opt_out_during_entity_extraction_cancels_the_relation_request() {
 #[tokio::test]
 #[ignore = "requires an explicitly configured loopback Chat Completions extractor"]
 async fn local_chinese_relation_extraction() {
-    let service = Services::configured().unwrap();
+    let service = Services::configured();
     let endpoint = service
         .extractor
         .as_ref()
         .expect("configure CLUMSIES_EXTRACTOR_URL and CLUMSIES_EXTRACTOR_MODEL");
     assert!(endpoint.origin().starts_with("http://127.0.0.1:"));
+    endpoint.check_model().await.unwrap();
     let l = Library::open().await;
-    external(&l, true).await;
+    extraction(&l, Some(&service)).await;
     l.event("synthetic", "1", Actor::User, "星河项目的创始人是王蕾。")
         .await;
     assert!(service.extract_next(&l.db, None).await.unwrap());
@@ -537,6 +566,7 @@ async fn uncertainty_can_defer_extraction_but_model_confidence_cannot_assign_a_h
     assert!(!service.extract_next(&l.db, None).await.unwrap());
     assert_eq!(server.calls.load(Ordering::SeqCst), 0);
     external(&l, true).await;
+    extraction(&l, Some(&service)).await;
     for (id, missing, calls) in [("4", true, 1), ("5", false, 4)] {
         server.uncertain.store(missing, Ordering::SeqCst);
         let r = l.event("t", id, Actor::User, "林然开发 Atlas。").await;

@@ -8,6 +8,50 @@ use clumsies_memory::{
 };
 
 #[tokio::test]
+async fn live_follow_ups_require_a_prompt_in_the_same_host_session() {
+    let library = Library::open().await;
+    let prompt = library
+        .event("one", "prompt:1", Actor::User, "检查状态")
+        .await;
+    let other = input("two", "reply:1", Actor::Assistant, "完成");
+    for id in [None, Some(prompt.event)] {
+        assert!(!library.db.hook_follow_up(other.clone(), id).await.unwrap());
+    }
+    let reply = input("one", "reply:1", Actor::Assistant, "完成");
+    assert!(
+        library
+            .db
+            .hook_follow_up(reply.clone(), None)
+            .await
+            .unwrap()
+    );
+    assert!(
+        !library
+            .db
+            .hook_follow_up(reply.clone(), None)
+            .await
+            .unwrap()
+    );
+    let Fact::Observation(saved) = library.document(reply.source.id()).await.fact else {
+        panic!()
+    };
+    assert_eq!(saved.experience, prompt.experience);
+
+    let mut settings = library.db.settings().await.unwrap();
+    settings.values.observe = false;
+    library
+        .db
+        .configure(settings.version, settings.values)
+        .await
+        .unwrap();
+    let tool = input("one", "tool:2", Actor::Tool, "exec");
+    assert!(matches!(
+        library.db.hook_follow_up(tool, Some(prompt.event)).await,
+        Err(Error::Denied)
+    ));
+}
+
+#[tokio::test]
 async fn concurrent_delivery_creates_one_bundle_with_bidirectional_evidence() {
     let library = Library::open().await;
     let line = "以后比较方案先给我表格";

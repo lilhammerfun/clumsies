@@ -425,6 +425,7 @@ def check_hosts(device, library):
     device.run("connect", "codex")
     assert str(library) in settings.read_text()
     assert other["hooks"]["SessionStart"][0] in json.loads(settings.read_text())["hooks"]["SessionStart"]
+    check_partial_turn(device, library)
 
     first = device.event("prompt", "intro", "prompt:1", CREATE)
     observation = first["observation"]
@@ -526,6 +527,33 @@ def check_direct_context(device, library, memory):
     device.run("disconnect", "claude")
     assert run("claude", "UserPromptSubmit", prompt=QUERY, prompt_id="disconnected") is None
     print("PASS  Direct Codex and Claude context, version reuse, compact reset and permission checks")
+
+
+def check_partial_turn(device, library):
+    """Connecting mid-turn must not turn background activity into conversations."""
+    def send(event, turn, **fields):
+        device.run("hook", "--host", "codex", "--managed", library, data={
+            "session_id": "already-running", "hook_event_name": event, "turn_id": turn, **fields})
+
+    def tool(turn):
+        send("PostToolUse", turn, tool_name="partialturnprobe", tool_use_id="call-" + turn,
+             tool_response={"success": True})
+
+    before = device.run("status")["library"]["experiences"]
+    tool("old")
+    send("Stop", "old", last_assistant_message="unobservedreply")
+    send("Interrupt", "aborted")
+    assert device.run("status")["library"]["experiences"] == before, "orphan hook created a conversation"
+    assert not device.run("list", "search", "--search", "partialturnprobe")["items"]
+    send("UserPromptSubmit", "recorded", prompt="检查运行状态")
+    tool("unrecorded")
+    tool("recorded")
+    send("Stop", "recorded", last_assistant_message="运行正常")
+    saved = device.run("list", "experiences")["items"]
+    assert len(saved) == before + 1
+    events = device.run("detail", saved[0]["id"])["observations"]["items"]
+    assert sorted(e["observation"]["actor"] for e in events) == ["assistant", "result", "tool", "user"]
+    print("PASS  Ignore hooks without a recorded prompt and retain the next complete turn")
 
 
 def check_replay(device, library):

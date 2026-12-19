@@ -24,7 +24,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/55",
+        "fixed inset-0 isolate z-50 bg-scrim",
         className
       )}
       {...props}
@@ -43,31 +43,33 @@ function DialogContent({
   return (
     <DialogPortal>
       <DialogOverlay />
-      <DialogPrimitive.Popup
-        data-slot="dialog-content"
-        className={cn(
-          "fixed inset-0 z-50 m-auto h-fit w-[min(480px,calc(100vw-40px))] max-h-[calc(100vh-40px)] overflow-y-auto rounded-dialog border border-border bg-popover p-6 text-popover-foreground shadow-2xl outline-none",
-          className
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-2 right-2"
-                size="icon-sm"
-              />
-            }
-          >
-            <IconX />
-            <span className="sr-only">关闭</span>
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Popup>
+      <div className="dialog-frame fixed inset-0 z-50 m-auto h-fit w-fit">
+        <DialogPrimitive.Popup
+          data-slot="dialog-content"
+          className={cn(
+            "relative h-fit w-[min(480px,calc(100vw-40px))] max-h-[calc(100vh-40px)] overflow-y-auto rounded-dialog border border-border bg-popover p-6 text-popover-foreground shadow-dialog outline-none",
+            className
+          )}
+          {...props}
+        >
+          {children}
+          {showCloseButton && (
+            <DialogPrimitive.Close
+              data-slot="dialog-close"
+              render={
+                <Button
+                  variant="ghost"
+                  className="absolute top-2 right-2"
+                  size="icon-sm"
+                />
+              }
+            >
+              <IconX />
+              <span className="sr-only">关闭</span>
+            </DialogPrimitive.Close>
+          )}
+        </DialogPrimitive.Popup>
+      </div>
     </DialogPortal>
   )
 }

@@ -7,7 +7,7 @@ import type {
   Item,
   Subject,
 } from '../data/contracts'
-import { hostName, titleKey, validity } from '../shared/format'
+import { hostName, validity } from '../shared/format'
 import { memoryKind, subjectKind } from '../shared/knowledge'
 
 export interface Focus {
@@ -59,20 +59,25 @@ export function mergeSlices(parts: GraphSlice[]): Scene {
   const nodes = new Map<Id, GraphPoint>()
   const edges = new Map<string, GraphEdge>()
   for (const slice of parts) {
-    for (const node of slice.nodes) nodes.set(node.target.id, node)
-    for (const edge of slice.edges) edges.set(edgeId(edge), edge)
-  }
-  for (const edge of edges.values()) {
-    if (edge.predicate !== 'source') continue
-    const fact = nodes.get(edge.source)
-    const origin = nodes.get(edge.target)
-    if (
-      fact &&
-      origin?.target.kind === 'experience' &&
-      titleKey(fact.label) === titleKey(origin.label)
-    ) {
-      nodes.set(edge.target, { ...origin, label: hostName(origin.category) + ' 对话' })
+    // A running older daemon can still return conversation previews and source links.
+    const conversations = new Set(
+      slice.nodes.filter((n) => n.target.kind === 'experience').map((n) => n.target.id),
+    )
+    const evidence = new Set(
+      slice.edges
+        .filter((e) => e.predicate === 'source' && conversations.has(e.target))
+        .map((e) => e.source),
+    )
+    for (const node of slice.nodes) {
+      if (node.target.kind === 'experience') continue
+      if (
+        node.target.kind === 'knowledge' &&
+        (node.validity !== 'active' || evidence.has(node.target.id))
+      )
+        continue
+      nodes.set(node.target.id, node)
     }
+    for (const edge of slice.edges) edges.set(edgeId(edge), edge)
   }
   const profile = parts[0]?.profile
   const fields = new Map(
@@ -89,24 +94,62 @@ export function mergeSlices(parts: GraphSlice[]): Scene {
   }
 }
 
-export interface Neighborhood {
-  focus: GraphTarget
-  offset: number
+const pageSize = 6
+
+// Start with the latest relationship, then fill the page with connected facts.
+// Only the bounded overview needs ordering. An entity's neighbors already share it.
+function together(groups: GraphEdge[][]) {
+  const ordered: GraphEdge[][] = []
+  const ids = new Set<Id>()
+  while (groups.length) {
+    if (ordered.length % pageSize === 0) ids.clear()
+    const index = groups.findIndex((edges) =>
+      edges.some((e) => ids.has(e.source) || ids.has(e.target)),
+    )
+    const [group] = groups.splice(Math.max(0, index), 1)
+    ordered.push(group)
+    for (const edge of group) {
+      ids.add(edge.source)
+      ids.add(edge.target)
+    }
+  }
+  return ordered
 }
-export function extend(current: Neighborhood[], focus: GraphTarget, offset = 0) {
-  // The inspector can page through all relations for one entity. When
-  // navigating away keep only the last two visited slices as context.
-  const recent = current.filter((entry) => entry.focus.id !== focus.id).slice(-2)
-  const earlier =
-    focus.kind === 'entity' && offset > 0
-      ? current.filter((entry) => entry.focus.id === focus.id && entry.offset < offset)
-      : []
-  return [...recent, ...earlier, { focus, offset }]
+
+// Keep each statement intact, including all participants and parallel edges.
+// A node known solely by its own fields is also independently selectable.
+export function graphPage(scene: Scene, requested: number) {
+  const byMemory = new Map<Id, GraphEdge[]>()
+  const connected = new Set<Id>()
+  for (const edge of scene.edges) {
+    const group = byMemory.get(edge.memory) ?? []
+    group.push(edge)
+    byMemory.set(edge.memory, group)
+    connected.add(edge.source)
+    connected.add(edge.target)
+  }
+  const standalone = scene.nodes.filter((n) => !connected.has(n.target.id))
+  const count = Math.max(1, Math.ceil((byMemory.size + standalone.length) / pageSize))
+  const page = Math.min(requested, count - 1)
+  if (count === 1) return { scene, page, count }
+  const groups = Array.from(byMemory.values())
+  const start = page * pageSize
+  const edges = (scene.profile ? groups : together(groups)).slice(start, start + pageSize).flat()
+  const ids = new Set(edges.flatMap((e) => [e.source, e.target]))
+  standalone.forEach((n, index) => {
+    if (Math.floor((byMemory.size + index) / pageSize) === page) ids.add(n.target.id)
+  })
+  const nodes = scene.nodes.filter((n) => ids.has(n.target.id))
+  return { scene: { ...scene, nodes, edges }, page, count }
 }
 
 export function focusElements(scene: Scene, selected: GraphTarget) {
-  // A source view can also represent a binary claim as a node. Center the
-  // camera on the claim itself, never halfway to a distant source.
+  if (
+    selected.kind === 'knowledge' &&
+    scene.profile?.fields.some((f) => f.memory === selected.id)
+  ) {
+    return { primary: [scene.profile.id], related: new Set<string>() }
+  }
   const claim =
     selected.kind === 'knowledge' &&
     scene.edges.find(

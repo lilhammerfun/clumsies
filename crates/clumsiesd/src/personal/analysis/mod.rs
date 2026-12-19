@@ -1,15 +1,17 @@
 //! Transport for optional model decisions. Only the application can select
 //! input records and grant these services access. Models receive no credentials
 //! except their own API key, and cannot call local application commands.
+mod decision_config;
 mod deferred;
 mod extractor;
 mod feedback;
+mod model;
 mod system_one;
 mod worker;
 
 use super::{Error, Result, http};
 use clumsies_bridge::settings::SystemOneMode;
-use clumsies_memory::{Id, RuleError, stable_id};
+use clumsies_memory::{Id, stable_id};
 use reqwest::Client;
 use serde::{Serialize, de::DeserializeOwned};
 use std::{env, time::Duration};
@@ -17,6 +19,7 @@ use url::Url;
 
 pub(super) use deferred::{Pending, Reviews};
 pub(super) use extractor::Material;
+pub(super) use model::ModelConfig;
 pub(super) use system_one::Exchange;
 
 #[derive(Clone, Default)]
@@ -42,27 +45,14 @@ impl Services {
         self.judge_mode() == Some(SystemOneMode::Background)
     }
 
-    /// Bind both recipients of one grant, excluding bearer credentials.
-    /// Rotate an API key without changing the recipient.
-    pub fn scope(&self) -> Option<Id> {
-        if self.judge.is_none() && self.extractor.is_none() {
-            return None;
-        }
-        let judge = self.judge.as_ref().map_or("", |e| e.url.as_str());
-        let extractor = self.extractor.as_ref().map_or("", |e| e.url.as_str());
-        let model = self
-            .extractor
-            .as_ref()
-            .and_then(|e| e.model.as_deref())
-            .unwrap_or_default();
-        let selected = self
-            .judge
-            .as_ref()
-            .and_then(|endpoint| endpoint.model.as_deref());
-        // Preserve the existing consent key for endpoints without a selector.
-        Some(match selected {
-            Some(name) => stable_id("analysis_services", &[judge, extractor, model, name]),
-            None => stable_id("analysis_services", &[judge, extractor, model]),
+    /// Retain existing feedback-only grants, including the optional model
+    /// selector. An LLM has a separate recipient, scope and queue.
+    pub fn feedback_scope(&self) -> Option<Id> {
+        let judge = self.judge.as_ref()?;
+        let url = judge.url.as_str();
+        Some(match judge.model.as_deref() {
+            Some(name) => stable_id("analysis_services", &[url, "", "", name]),
+            None => stable_id("analysis_services", &[url, "", ""]),
         })
     }
 
@@ -86,34 +76,16 @@ impl Services {
             mode: SystemOneMode::Inline,
         }
     }
-    pub fn configured() -> Result<Self> {
-        let mode = match env::var("CLUMSIES_SYSTEMONE_MODE").as_deref() {
-            Ok("background") => SystemOneMode::Background,
-            Err(env::VarError::NotPresent) | Ok("inline" | "") => SystemOneMode::Inline,
-            _ => return Err(RuleError::Invalid("CLUMSIES_SYSTEMONE_MODE").into()),
-        };
-        let judge = match mode {
-            SystemOneMode::Inline => {
-                Endpoint::configured("SYSTEMONE", Duration::from_millis(120), None)?
-            }
-            // Allow the initial TLS handshake through a desktop proxy.
-            // A failed request must never resend a conversation fragment.
-            SystemOneMode::Background => Endpoint::configured(
-                "SYSTEMONE",
-                Duration::from_secs(45),
-                Some(Duration::from_secs(12)),
-            )?,
-        };
+    pub fn configured() -> Self {
+        let (judge, mode) = decision_config::configured(|key| env::var_os(key));
         // Extraction never runs in the hook.
-        let extractor = Endpoint::configured("EXTRACTOR", Duration::from_secs(60), None)?;
-        if extractor.as_ref().is_some_and(|s| s.model.is_none()) {
-            return Err(RuleError::Invalid("CLUMSIES_EXTRACTOR_MODEL").into());
-        }
-        Ok(Self {
+        let extractor =
+            ModelConfig::preset(|key| env::var(format!("CLUMSIES_EXTRACTOR_{key}")).ok());
+        Self {
             judge,
             extractor,
             mode,
-        })
+        }
     }
 }
 impl Endpoint {
@@ -122,15 +94,11 @@ impl Endpoint {
     }
 
     fn configured(
-        prefix: &str,
+        read: impl Fn(&str) -> Option<String>,
         timeout: Duration,
         connect: Option<Duration>,
     ) -> Result<Option<Self>> {
-        let get = |key: &str| {
-            env::var(format!("CLUMSIES_{prefix}_{key}"))
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-        };
+        let get = |key: &str| read(key).filter(|s| !s.trim().is_empty());
         let Some(url) = get("URL") else {
             return Ok(None);
         };
@@ -149,9 +117,28 @@ impl Endpoint {
         if let Some(key) = &self.api_key {
             req = req.bearer_auth(key);
         }
-        let result = req.send().await.map_err(|_| Error::Offline)?;
+        let result = req.send().await.map_err(|error| {
+            if error.is_timeout() {
+                model::problem("model_timeout", "模型响应超时，请稍后重试或更换模型。")
+            } else {
+                Error::Offline
+            }
+        })?;
         if !result.status().is_success() {
-            return Err(Error::Offline);
+            return Err(match result.status().as_u16() {
+                401 | 403 => model::problem(
+                    "model_auth",
+                    "服务拒绝了请求。请检查 API 密钥和模型访问权限。",
+                ),
+                402 | 429 => {
+                    model::problem("model_limit", "模型服务暂时不可用。请检查额度或稍后再试。")
+                }
+                400 | 404 | 422 => model::problem(
+                    "model_request",
+                    "请检查接口地址和模型名称，确认模型支持 JSON 输出。",
+                ),
+                _ => Error::Offline,
+            });
         }
         http::bounded(result, 128 * 1024).await
     }
@@ -166,36 +153,34 @@ mod tests {
         assert_eq!(Services::default().judge_mode(), None);
         let services = Services::testing("https://example.org/decisions".parse().unwrap());
         assert_eq!(services.judge_mode(), Some(SystemOneMode::Inline));
-        let scope = services.scope();
+        let scope = services.feedback_scope();
         let services = services.with_background_judge();
         assert_eq!(services.judge_mode(), Some(SystemOneMode::Background));
-        assert_eq!(scope, services.scope());
+        assert_eq!(scope, services.feedback_scope());
     }
 
     #[test]
     fn scope_distinguishes_paths_roles_and_models_but_not_keys() {
         let mut services = Services::testing("https://example.org/api/one".parse().unwrap());
-        let original = services.scope();
+        let original = services.feedback_scope();
         let judge = services.judge.as_mut().unwrap();
         judge.api_key = Some("rotated".into());
         assert_eq!(judge.origin(), "https://example.org");
-        assert_eq!(services.scope(), original);
+        assert_eq!(services.feedback_scope(), original);
         services.judge.as_mut().unwrap().model = Some("other".into());
-        assert_ne!(services.scope(), original);
+        assert_ne!(services.feedback_scope(), original);
         services.judge.as_mut().unwrap().model = Some("tests".into());
-        services.extractor.as_mut().unwrap().model = Some("changed".into());
-        assert_ne!(services.scope(), original);
-        services.extractor.as_mut().unwrap().model = Some("tests".into());
-        let extractor = services.extractor.take();
-        let only_judge = services.scope();
-        assert_ne!(only_judge, original);
+        let endpoint = services.extractor.as_mut().unwrap();
+        let extraction = endpoint.extraction_scope();
+        endpoint.api_key = Some("rotated".into());
+        assert_eq!(endpoint.extraction_scope(), extraction);
+        endpoint.model = Some("changed".into());
+        assert_ne!(endpoint.extraction_scope(), extraction);
+        endpoint.model = Some("tests".into());
+        endpoint.url.set_path("/api/two");
+        assert_ne!(endpoint.extraction_scope(), extraction);
+        assert_eq!(services.feedback_scope(), original);
         services.judge = None;
-        assert_eq!(services.scope(), None);
-        services.extractor = extractor;
-        assert_ne!(services.scope(), only_judge);
-        services.judge = services.extractor.clone();
-        assert_eq!(services.scope(), original);
-        services.judge.as_mut().unwrap().url.set_path("/api/two");
-        assert_ne!(services.scope(), original);
+        assert_eq!(services.feedback_scope(), None);
     }
 }

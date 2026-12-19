@@ -23,17 +23,25 @@ async fn vectors_may_reorder_authorized_evidence_but_cannot_add_unapproved_or_st
         )
     };
     let private = say("prior-to-grant").await.unwrap();
-    let mut settings = db.settings().await.unwrap();
-    settings.values.external_analysis = true;
-    db.configure(settings.version, settings.values)
-        .await
-        .unwrap();
+    let scope = Id::new_v4();
+    let grant = clumsies_bridge::settings::ExtractionGrant {
+        scope,
+        credential: None,
+        enabled: true,
+    };
+    db.set_extraction(
+        db.settings().await.unwrap().version,
+        Some(grant),
+        store::History::default(),
+    )
+    .await
+    .unwrap();
     let mut episodes = vec![];
     for session in ["alpha", "beta"] {
         let receipt = say(session).await.unwrap();
         episodes.push((receipt.event, receipt.experience));
         db.write(move |tx| {
-            let job = select(tx)?.unwrap();
+            let job = select(tx, scope)?.unwrap();
             assert_eq!(job.event, receipt.event);
             finish(tx, job, Some(vec![]))
         })
@@ -42,7 +50,7 @@ async fn vectors_may_reorder_authorized_evidence_but_cannot_add_unapproved_or_st
     }
     let primary = say("latest").await.unwrap();
     db.read(move |tx| {
-        let job = select(tx)?.unwrap();
+        let job = select(tx, scope)?.unwrap();
         let events = |job: Job| job.materials.iter().map(|m| m.id).collect::<Vec<_>>();
         let normal = events(related(tx, job.clone(), &[])?.unwrap());
         assert_eq!(normal.len(), 3);

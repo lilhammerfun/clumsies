@@ -360,8 +360,10 @@ async fn graph_relationships_have_owner_details_and_do_not_survive_revocation() 
         )
         .await
         .unwrap();
-    assert_eq!(conversation.edges[0].memory, id);
-    assert_eq!(conversation.edges[0].target, receipt.experience);
+    assert!(conversation.nodes.is_empty() && conversation.edges.is_empty());
+    assert!(conversation.next.is_none());
+    let source = l.db.detail(receipt.experience, 0).await.unwrap();
+    assert!(source.related.items.iter().any(|entry| entry.item.id == id));
     let v =
         l.db.change(id, detail.document.version, Change::Revoke)
             .await
@@ -373,12 +375,13 @@ async fn graph_relationships_have_owner_details_and_do_not_survive_revocation() 
             .nodes
             .is_empty()
     );
-    assert!(l.db.graph_overview().await.unwrap().edges.is_empty());
+    let overview = l.db.graph_overview().await.unwrap();
+    assert!(overview.nodes.is_empty() && overview.edges.is_empty());
     let retired =
         l.db.graph_neighbors(GraphTarget::Knowledge { id }, 0)
             .await
             .unwrap();
-    assert_eq!(retired.nodes.len(), 1);
+    assert!(retired.nodes.is_empty());
     assert!(retired.edges.is_empty());
     l.db.delete(id, v).await.unwrap();
     assert!(
@@ -386,6 +389,58 @@ async fn graph_relationships_have_owner_details_and_do_not_survive_revocation() 
             .await
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn graph_does_not_present_conversations_or_pending_statements_as_knowledge() {
+    use clumsies_bridge::library::GraphTarget;
+    use clumsies_memory::knowledge::Validity;
+    let l = Library::open().await;
+    let question = l
+        .event("one", "prompt", Actor::User, "请比较两个方案")
+        .await;
+    assert!(question.affected.is_empty());
+    assert!(l.db.graph_overview().await.unwrap().nodes.is_empty());
+    let pending = l
+        .event("two", "prompt", Actor::User, "对比方案请列表格")
+        .await;
+    let id = pending.affected[0];
+    let Fact::Knowledge(k) = l.document(id).await.fact else {
+        panic!()
+    };
+    assert_eq!(k.current().validity, Validity::Candidate);
+    assert!(l.db.graph_overview().await.unwrap().nodes.is_empty());
+    let branch =
+        l.db.graph_neighbors(GraphTarget::Knowledge { id }, 0)
+            .await
+            .unwrap();
+    assert!(branch.nodes.is_empty() && branch.edges.is_empty());
+    assert!(l.db.detail(id, 0).await.is_ok());
+}
+
+#[tokio::test]
+async fn a_selected_relation_contains_only_its_endpoints() {
+    use clumsies_bridge::library::GraphTarget;
+    let l = Library::open().await;
+    let id = say(&l, "晨光", "星河使用 Tauri。").await.affected[0];
+    say(&l, "晨光", "星河使用 React。").await;
+    say(&l, "晨光", "晨光使用 Tauri。").await;
+    let graph =
+        l.db.graph_neighbors(GraphTarget::Knowledge { id }, 0)
+            .await
+            .unwrap();
+    assert_eq!(graph.nodes.len(), 2);
+    assert_eq!(graph.edges.len(), 1);
+    let edge = &graph.edges[0];
+    assert_eq!(edge.memory, id);
+    assert_eq!(edge.source, l.node("星河").await);
+    assert_eq!(edge.target, l.node("Tauri").await);
+    let branch =
+        l.db.graph_neighbors(GraphTarget::Entity { id: edge.source }, 0)
+            .await
+            .unwrap();
+    assert_eq!(branch.edges.len(), 2);
+    assert!(branch.edges.iter().all(|e| e.source == edge.source));
 }
 
 #[tokio::test]

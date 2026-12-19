@@ -1,8 +1,9 @@
 {
   "identifier": "main",
-  "description": "Drag or double-click the main title bar. Native code manages files and sign-in URLs.",
+  "description": "Match the native window theme and handle title bar gestures. Native code manages files and sign-in URLs.",
   "windows": ["main"],
   "permissions": [
+    "core:window:allow-set-theme",
     "core:window:allow-start-dragging",
     "core:window:allow-internal-toggle-maximize"
   ]

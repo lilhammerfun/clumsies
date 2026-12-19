@@ -3,6 +3,7 @@
 mod account;
 mod commands;
 mod context;
+mod model;
 mod workers;
 
 use super::{Error, Result, analysis::Services, cloud::Service, index::Index, now, store::Store};
@@ -47,6 +48,9 @@ struct Pending {
 struct Active {
     profile: Arc<Profile>,
     workers: JoinSet<()>,
+    services: Services,
+    extraction: JoinSet<()>,
+    verified: Arc<Mutex<model::Verification>>,
 }
 
 struct Profile {
@@ -102,7 +106,7 @@ impl Daemon {
             root,
             credentials,
             server: Service::new(&server)?.address().to_owned(),
-            services: Services::configured()?,
+            services: Services::configured(),
             login: Mutex::new(None),
             active: RwLock::new(None),
         };
@@ -147,17 +151,21 @@ impl Daemon {
                     Some(open) => Some(open.profile.status().await?),
                     None => None,
                 };
+                let model = match (active.as_ref(), library.as_ref()) {
+                    (Some(open), Some(library)) => open.model_status(&library.settings).await?,
+                    _ => None,
+                };
                 json(Status {
                     version: env!("CARGO_PKG_VERSION").into(),
                     memory_space: true,
                     server: self.server.clone(),
                     system_one: self.services.judge.as_ref().map(|service| service.origin()),
                     system_one_mode: self.services.judge_mode(),
-                    extractor: self
-                        .services
-                        .extractor
+                    extractor: model
                         .as_ref()
-                        .map(|service| service.origin()),
+                        .filter(|m| m.connected)
+                        .map(|m| m.origin.clone()),
+                    model,
                     library,
                 })
             }
@@ -177,13 +185,16 @@ impl Daemon {
             }
             Command::CompleteLogin { id } => json(self.complete(id).await?),
             Command::Logout => json(self.logout(library).await?),
+            Command::CheckModel(source) => self.check_model(library, source).await,
+            Command::ConnectModel {
+                ticket,
+                include_history,
+            } => self.connect_model(library, ticket, include_history).await,
+            Command::DisconnectModel { version } => self.disconnect_model(library, version).await,
             command => {
                 let active = self.active.read().await;
-                let profile = &active.as_ref().ok_or(Error::SignedOut)?.profile;
-                if library != Some(profile.account.library) {
-                    return Err(Error::Switched);
-                }
-                profile.execute(&self.services, command).await
+                let open = model::owner(active.as_ref(), library)?;
+                open.profile.execute(&open.services, command).await
             }
         }
     }

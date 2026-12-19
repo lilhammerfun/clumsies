@@ -19,14 +19,23 @@ use tauri_plugin_opener::OpenerExt;
 #[tauri::command]
 pub async fn memory(request: Envelope) -> Reply {
     match request.command {
-        Command::Status
-        | Command::LoginMethods
+        Command::Status => Client::local()?
+            .call(request)
+            .await
+            .map(crate::upgrade::desktop_status),
+        Command::LoginMethods
         | Command::SendEmail(_)
         | Command::VerifyEmail(_)
         | Command::CancelLogin { .. }
         | Command::CompleteLogin { .. }
         | Command::Logout
         | Command::Configure(_)
+        | Command::CheckModel(_)
+        | Command::ConnectModel { .. }
+        | Command::DisconnectModel { .. }
+        | Command::RetryExtraction { .. }
+        | Command::PreviewHistory
+        | Command::ProcessHistory { .. }
         | Command::Sync
         | Command::Rebuild
         | Command::GraphOverview

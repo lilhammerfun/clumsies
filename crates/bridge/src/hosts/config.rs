@@ -54,6 +54,48 @@ fn read(path: &Path) -> Result<Option<Vec<u8>>, Problem> {
     }
 }
 
+fn events(host: Host) -> &'static [&'static str] {
+    match host {
+        Host::Codex => &[
+            "SessionStart",
+            "UserPromptSubmit",
+            "PostToolUse",
+            "Stop",
+            "Interrupt",
+        ],
+        Host::Claude => &["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"],
+    }
+}
+
+pub(super) fn installed(
+    path: &Path,
+    executable: &Path,
+    host: Host,
+    library: Id,
+) -> Result<bool, Problem> {
+    let Some(bytes) = read(path)? else {
+        return Ok(false);
+    };
+    let source: Value = serde_json::from_slice(&bytes).map_err(|_| unavailable())?;
+    let expected = format!(
+        "{} hook --host {} --managed {library}",
+        program(executable)?,
+        host.name()
+    );
+    Ok(executable.is_file()
+        && events(host).iter().all(|&event| {
+            source["hooks"][event].as_array().is_some_and(|groups| {
+                groups.iter().any(|group| {
+                    group["hooks"].as_array().is_some_and(|commands| {
+                        commands.iter().any(|command| {
+                            command["type"] == "command" && command["command"] == expected
+                        })
+                    })
+                })
+            })
+        }))
+}
+
 pub(super) fn apply(
     path: &Path,
     executable: &Path,
@@ -73,11 +115,7 @@ pub(super) fn apply(
         .ok_or_else(unavailable)?;
     let signature = format!(" hook --host {} --managed ", host.name());
     let command = format!("{}{}{library}", program(executable)?, signature);
-    let mut events = vec!["SessionStart", "UserPromptSubmit", "PostToolUse", "Stop"];
-    if host == Host::Codex {
-        events.push("Interrupt");
-    }
-    for event in events {
+    for &event in events(host) {
         let groups = hooks
             .entry(event)
             .or_insert_with(|| json!([]))
@@ -125,6 +163,27 @@ pub(super) fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn status_verifies_every_event_and_the_current_account_without_editing_files() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("hooks.json");
+        let exe = folder.path().join("My App");
+        let id = Id::new_v4();
+        for host in [Host::Codex, Host::Claude] {
+            apply(&path, &exe, host, id, true).unwrap();
+            assert!(!installed(&path, &exe, host, id).unwrap());
+            fs::write(&exe, b"test").unwrap();
+            assert!(installed(&path, &exe, host, id).unwrap());
+            assert!(!installed(&path, &exe, host, Id::new_v4()).unwrap());
+            let mut config: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            config["hooks"]["Stop"] = json!([]);
+            let changed = config.to_string();
+            fs::write(&path, &changed).unwrap();
+            assert!(!installed(&path, &exe, host, id).unwrap());
+            assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+            fs::remove_file(&exe).unwrap();
+        }
+    }
     #[test]
     fn preserve_other_hooks_detect_concurrent_changes_and_only_remove_our_binding() {
         let folder = tempfile::tempdir().unwrap();

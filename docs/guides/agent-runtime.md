@@ -1,13 +1,14 @@
 # Connect an agent
 
-Sign in and open **设置 → 接入与导入** on a device you control. Authorization belongs to one account on one device. Enable each host separately on another machine.
+Sign in and open **设置记忆空间**. Connect an app to supply conversations and a language model to extract entities and relationships. Each account has its own permissions on each device.
 
 ## Use live conversations
 
-1. Choose **接入** beside Codex or Claude Code. Review the target file and select **允许接入**.
-2. Open `/hooks` in Codex or check your Claude Code hooks. Inspect the paths for `SessionStart`, `UserPromptSubmit`, `PostToolUse` and `Stop`. Only trust the verified local `clumsies hook` commands when prompted. Start a new session. Some Codex versions also support `Interrupt`. Host trust and local authorization are separate steps.
-3. State a preference for this project. Check the prompt under **筛选记忆 → 对话** (conversations). Ask a related question in another session in the same project and check **检索记录** (recall history) to see the offered memories.
-4. Use **重连** and review the hooks again if you move the installation or an older connection lacks `SessionStart`. Choose **断开** to remove the integration. [Manage existing memories](./memory) separately.
+1. Choose Codex or Claude Code, review the target file and select **允许接入**. If the graph is visible, open **设置 → 接入与导入** from the avatar menu.
+2. If the app asks for approval, verify that the command runs `clumsies hook` from your local installation before allowing it. Previously trusted commands need no further confirmation.
+3. With **记录新对话** (record conversations) enabled, ask a question in the app. In Clumsies, select **筛选记忆 → 对话** and find the question. If recall is enabled, open **检索记录** to see which memories Clumsies offered. The list can be empty when nothing matched.
+
+If you move Clumsies, choose **重连** to update the command path. Choose **断开** to stop access. [Manage existing memories](./memory) separately.
 
 | Host | Default file | Root override |
 | --- | --- | --- |
@@ -22,9 +23,20 @@ When recording is allowed, Clumsies saves tool status and the visible final answ
 
 See [Memory across projects](./projects) for project identity and instruction scope.
 
+## Connect a language model {#model}
+
+1. Choose **连接模型** or open **设置 → 语言模型** from the avatar menu. If extraction is paused, enable **记录新对话** and **保留对话原文** under **记忆权限**.
+2. Choose DeepSeek, OpenAI or a custom OpenAI-compatible service. Enter the model ID and API key. For a custom provider, supply the full Chat Completions URL. Only loopback addresses may use HTTP. Leave the key blank if the custom service needs no authentication.
+3. Select **测试连接**. Clumsies checks whether the model can identify both entities and the relationship in a fictional example. The test may incur charges. It sends no conversation content and adds nothing to the graph.
+4. Verify the model and destination. Choose **仅处理新消息** to process new messages only. To include older messages, review the counts, enable the history switch and choose **启用并处理已有对话**. The provider may charge for usage.
+
+Under **设置 → 语言模型**, you can process outstanding conversations, retry failed messages, switch models or disconnect. Disconnecting cancels pending work and removes the key saved through the desktop app. Existing memories remain. Data already sent cannot be recalled.
+
+**Why is the graph empty after recording a conversation?** Conversations supply evidence. Only active relationships appear as edges. A relationship suggested by a model may need support from a second independent conversation. Check the connection and extraction progress in settings, then search for conversations or pending suggestions.
+
 ## Import a file
 
-Choose **设置 → 接入与导入 → 导入会话** and select one Codex or Claude Code JSONL transcript. Review retention, summary sync and external analysis before continuing. Only tool names and status are imported from tool records. Arguments, output and hidden reasoning are skipped. Text quoted directly in prompts and visible answers remains part of the conversation. The report counts imported, repeated, skipped, invalid and partial entries. You can retry an interrupted import. A recognized duplicate does not add independent evidence. Importing a transcript never executes its historical tasks.
+Choose **设置 → 接入与导入 → 导入会话** and select one Codex or Claude Code JSONL transcript. Review retention, summary sync and feedback settings before continuing. The extraction model receives imported messages only when you explicitly include existing conversations. Only tool names and status are imported from tool records. Arguments, output and hidden reasoning are skipped. Text quoted directly in prompts and visible answers remains part of the conversation. The report counts imported, repeated, skipped, invalid and partial entries. You can retry an interrupted import. A recognized duplicate does not add independent evidence. Importing a transcript never executes its historical tasks.
 
 ## Optional lookups and feedback
 
@@ -47,7 +59,7 @@ For feedback classification or inference across experiences, configure either or
 | Service | Environment of the local daemon | Data the service may receive |
 | --- | --- | --- |
 | [SystemOne](../technical/ingestion#decision) | Set `CLUMSIES_SYSTEMONE_URL` to a Choice and Score endpoint and `CLUMSIES_SYSTEMONE_MODEL` to the model name. A fixed-model endpoint can omit the name. Set `CLUMSIES_SYSTEMONE_API_KEY` if required. | Feedback checks send excerpts from the goal, previous action, observed and expected results and the reply. Name ambiguity checks send only the first 480 characters of the current message and omit the candidate list. |
-| Fact extraction | `CLUMSIES_EXTRACTOR_URL` for a Chat Completions endpoint, `CLUMSIES_EXTRACTOR_MODEL` for a model supporting JSON output, optional `CLUMSIES_EXTRACTOR_API_KEY` | An authorized user message and excerpts from up to two related experiences, including source identifiers, event times and summaries of goals, actions and results |
+| Knowledge extraction | [Connect in the app](#model) or preset `CLUMSIES_EXTRACTOR_URL`, `CLUMSIES_EXTRACTOR_MODEL` and optionally `CLUMSIES_EXTRACTOR_API_KEY`, then test and authorize in the app | An authorized user message and up to two related, authorized user messages, each limited to 1,400 characters, with source IDs and event times |
 
 For a CPU-only SystemOne host, set `CLUMSIES_SYSTEMONE_MODE=background`. Local feedback rules decide whether to search further on this turn. The agent can continue while a review takes several seconds. The result can affect which experiences come to mind in future searches. If the queue fills, the service is unavailable or the daemon exits, the local decision stands.
 
@@ -55,9 +67,11 @@ The default mode, `inline`, suits endpoints that respond in tens of milliseconds
 
 Background extraction first identifies entities and possible preferences. If at least two entity names match the current user message, the service rechecks permission and evidence versions before submitting the current excerpt, entity names, types and a reference time to extract relationships. This request omits checkout paths and repository fingerprints as metadata. Each request has a 60-second timeout. The prompt hook does not wait for extraction.
 
-1. Close the desktop window and run `clumsies stop`. Set the variables for the process that starts `clumsiesd`. Use full HTTPS endpoints. Only loopback addresses may use HTTP. Omit user credentials, queries and fragments from URLs. Supply API keys through your local secret manager. The daemon sends them as Bearer tokens.
-2. Run `clumsies --json status` in the same environment. The `system_one` and `extractor` fields show the configured origins. `system_one_mode` reports `background` or `inline` for the running daemon. A value of `null` means the service is unconfigured. A configured origin alone cannot confirm a successful provider response.
-3. After signing in, open **设置 → 记忆权限**. Turn on **记录新对话** and **保留对话原文**. Check the recipients before enabling **允许外部服务分析对话**. This grant covers all configured services and conversations imported while authorized. Original sync and quoting have separate controls.
-4. Disable **允许外部服务分析对话** to clear pending analysis. Messages already transmitted cannot be recalled. Restart the daemon after changing an endpoint, adding or removing a service, or changing either model. Any of these changes clears approval. Rotating a key alone preserves it.
+On macOS and Linux, desktop launches can read `~/.config/clumsies/systemone.env`. Use one literal `NAME=value` per line, optionally prefixed with `export`. Only the four SystemOne variables above are accepted. Keep the file private to your user account with mode `0600`. Setting any of these variables in the process environment bypasses the entire file to keep credentials bound to their endpoint. Custom `CLUMSIES_HOME` instances and isolated previews skip the file too. On Windows, use process environment variables.
+
+1. Close the desktop window and run `clumsies stop`. Save the file or set the variables for the process that starts `clumsiesd`. Use full HTTPS endpoints. Only loopback addresses may use HTTP. Omit user credentials, queries and fragments from URLs. Supply API keys through your local secret manager. The daemon sends them as Bearer tokens.
+2. Run `clumsies --json status` after signing in. Check `system_one` and `system_one_mode` for the feedback service and mode. A configured `model` includes its origin, name, authorization and task counts. Only an enabled model appears in `extractor`.
+3. Under **设置 → 记忆权限**, turn on **记录新对话** and **保留对话原文**. For SystemOne, verify the destination and enable **分析对话反馈**. Background review covers new replies from connected hosts. Inline review can also use imports. [Authorize extraction separately](#model).
+4. Turn off **分析对话反馈** to stop SystemOne reviews. Restart the daemon after changing a preset URL or model and review the affected authorization. Rotating only the key preserves approval.
 
 The first desktop or command-line request can start the daemon. Check the startup environment and [daemon logs](../performance/observability-runbook) if the configuration is missing after a restart.

@@ -1,4 +1,5 @@
 """Serve the desktop UI with an isolated, disposable personal library."""
+import argparse
 import importlib
 import json
 import os
@@ -22,6 +23,12 @@ examples = (
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--setup", action="store_true", help="Show onboarding after the first conversation")
+    parser.add_argument("--port", type=int, default=1421)
+    args = parser.parse_args()
+    if not 1024 <= args.port <= 65535:
+        parser.error("Use a local port between 1024 and 65535")
     os.environ["NO_PROXY"] = "localhost,127.0.0.1"
     subprocess.run(["cargo", "build", "--locked", "--bins", "-p", "clumsies",
                     "-p", "clumsiesd", "-p", "server"], cwd=root, check=True)
@@ -39,11 +46,15 @@ def main():
             try:
                 verify.email_login(device, inbox, "example@example.org")
                 device.run("connect", "codex")
-                for i, text in enumerate(examples):
-                    device.event("observe", f"example-{i}", "item", text, "--actor", "user", "--project", "Clumsies")
-                device.event("prompt", "example-next", "prompt", "Clumsies 用了什么数据库？", "--project", "Clumsies")
+                if args.setup:
+                    device.event("prompt", "example-first", "prompt", "帮我看看今天的日程。")
+                else:
+                    for i, text in enumerate(examples):
+                        device.event("observe", f"example-{i}", "item", text, "--actor", "user", "--project", "Clumsies")
+                    device.event("prompt", "example-next", "prompt", "Clumsies 用了什么数据库？", "--project", "Clumsies")
                 device.sync()
                 env = {**verify.clean_environment(), "CLUMSIES_PREVIEW_BRIDGE": str(bridge),
+                       "CLUMSIES_PREVIEW_PORT": str(args.port),
                        "CLUMSIES_PREVIEW_HOME": device.env["CLUMSIES_HOME"]}
                 subprocess.run(["node", "scripts/preview.mjs"], cwd=root / "apps/desktop",
                                env=env, check=True)

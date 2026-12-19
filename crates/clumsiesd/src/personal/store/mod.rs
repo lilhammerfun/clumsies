@@ -4,6 +4,7 @@
 pub(super) mod attention;
 mod connection;
 pub(super) mod entities;
+mod extraction;
 mod graph;
 pub(super) mod offers;
 mod open;
@@ -18,6 +19,7 @@ use std::sync::Arc;
 use tokio::sync::Mutex;
 
 pub(super) use connection::{Connection, Fields, Statements, key, optional, string};
+pub(super) use extraction::History;
 pub(super) use graph::{incoming, outgoing};
 pub(super) use records::{decode, fetch, get, keywords, put, write_remote};
 
@@ -84,10 +86,9 @@ impl Store {
                 .one("SELECT analysis_scope FROM library WHERE singleton=1", &[])?
                 .ok_or(Error::Integrity)?
                 .optional_id("analysis_scope")?;
-            let mut prefs = settings(conn)?.values;
-            if previous != scope || (prefs.external_analysis && scope.is_none()) {
-                prefs.external_analysis = false;
-                clear_analysis(conn)?;
+            let mut prefs = settings(conn)?;
+            if previous != scope || (prefs.values.external_analysis && scope.is_none()) {
+                prefs.values.external_analysis = false;
                 save_settings(conn, prefs)?;
                 conn.exec(
                     "UPDATE library SET analysis_scope=$1 WHERE singleton=1",
@@ -105,22 +106,35 @@ impl Store {
         }
         values.validate()?;
         self.write(move |conn| {
-            let previous = settings(conn)?;
+            let mut previous = settings(conn)?;
             if previous.version != expected {
                 return Err(RuleError::StaleRevision.into());
             }
             if values.budget_ms != previous.values.budget_ms {
                 conn.exec("DELETE FROM capacity WHERE measured_at>=0", &[])?;
             }
-            if previous.values.external_analysis
-                && (!values.external_analysis || values.hosts != previous.values.hosts)
-            {
+            if !values.observe || !values.keep_originals {
+                if let Some(grant) = &mut previous.extraction {
+                    grant.enabled = false;
+                }
                 clear_analysis(conn)?;
+            } else {
+                let removed = previous
+                    .values
+                    .hosts
+                    .iter()
+                    .filter(|host| !values.allows(host))
+                    .map(String::as_str)
+                    .collect::<Vec<_>>();
+                if !removed.is_empty() {
+                    extraction::cancel_hosts(conn, &removed)?;
+                }
             }
             if values.sync_originals && !previous.values.sync_originals {
                 conn.exec("UPDATE library SET pull_cursor=0 WHERE singleton=1", &[])?;
             }
-            save_settings(conn, values)
+            previous.values = values;
+            save_settings(conn, previous)
         })
         .await
     }
@@ -165,11 +179,8 @@ fn clear_analysis(conn: &mut Connection) -> Result<()> {
     Ok(())
 }
 
-fn save_settings(conn: &mut Connection, values: Preferences) -> Result<Settings> {
-    let updated = Settings {
-        version: Id::new_v4(),
-        values,
-    };
+fn save_settings(conn: &mut Connection, mut updated: Settings) -> Result<Settings> {
+    updated.version = Id::new_v4();
     conn.exec(
         "UPDATE library SET settings=$1,generation=generation+1 WHERE singleton=1",
         &[Value::Binary(serde_json::to_vec(&updated)?)],

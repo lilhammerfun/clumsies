@@ -2,9 +2,16 @@ import { IconMinus, IconSquare, IconSquares, IconX } from '@tabler/icons-react'
 import { isTauri } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useEffect, useState, type ReactNode } from 'react'
+import { useAppearance } from './appearance'
 import { IconButton } from './controls'
 
 export function DesktopWindow({ children }: { children: ReactNode }) {
+  const appearance = useAppearance()
+  useEffect(() => {
+    if (isTauri()) {
+      void getCurrentWindow().setTheme(appearance === 'system' ? null : appearance).catch(() => {})
+    }
+  }, [appearance])
   const mac = isTauri() && navigator.platform.includes('Mac')
   const [desktop] = useState(() => (isTauri() && !mac ? getCurrentWindow() : null))
   const [custom, setCustom] = useState(false)

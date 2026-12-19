@@ -1,6 +1,7 @@
 //! Device-local permissions are never granted by a remote mutation.
 use clumsies_memory::{Id, RuleError, Timestamp, recall::Budget};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -60,14 +61,54 @@ impl Preferences {
 pub struct Settings {
     pub version: Id,
     pub values: Preferences,
+    /// Only a verified, device-local connection can issue a grant. Configure
+    /// ignores this field, including when an older client omits it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extraction: Option<ExtractionGrant>,
 }
 impl Default for Settings {
     fn default() -> Self {
         Self {
             version: Id::new_v4(),
             values: Preferences::default(),
+            extraction: None,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractionGrant {
+    pub scope: Id,
+    /// None refers to the daemon environment. Vault items never follow a
+    /// change of account, library directory or endpoint.
+    pub credential: Option<Id>,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelStatus {
+    pub origin: String,
+    pub model: String,
+    pub environment: bool,
+    pub connected: bool,
+    pub pending: i64,
+    pub failed: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ModelCheck {
+    pub ticket: Id,
+    pub origin: String,
+    pub model: String,
+    pub conversations: usize,
+    pub messages: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HistoryPreview {
+    pub snapshot: Id,
+    pub conversations: usize,
+    pub messages: usize,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -103,6 +144,8 @@ pub struct Account {
 pub struct LibraryStatus {
     pub account: Account,
     pub settings: Settings,
+    #[serde(default)]
+    pub installed_hosts: Vec<String>,
     pub generation: i64,
     pub memories: i64,
     pub experiences: i64,
@@ -128,5 +171,28 @@ pub struct Status {
     #[serde(default)]
     pub system_one_mode: Option<SystemOneMode>,
     pub extractor: Option<String>,
+    #[serde(default)]
+    pub model: Option<ModelStatus>,
     pub library: Option<LibraryStatus>,
+}
+
+/// Older graph previews did not report installed hooks or the model command.
+/// Preserve the missing capability on the wire. Only allow a deferred restart
+/// for the compatible revision with no shared extraction endpoint.
+pub fn owner_status(mut status: Value, version: &str) -> Value {
+    if status.get("model").is_none()
+        && status["server"].is_string()
+        && (status["version"] == version || status["version"] == "0.21.2")
+        && status["memory_space"] == true
+        && status.get("extractor") == Some(&Value::Null)
+        && let Ok(library) = serde_json::from_value::<LibraryStatus>(status["library"].clone())
+        && library.settings.extraction.is_none()
+    {
+        status["library"]["installed_hosts"] = json!(crate::hosts::installed(
+            library.account.library,
+            library.settings.values.hosts,
+        ));
+        status["model_restart_required"] = Value::Bool(true);
+    }
+    status
 }

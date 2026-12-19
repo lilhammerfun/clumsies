@@ -83,12 +83,6 @@ impl Pending {
             || !settings.values.observe
             || !settings.values.keep_originals
             || !settings.values.external_analysis
-            || tx
-                .one(
-                    "SELECT event_id FROM analysis_queue WHERE event_id=$1 AND version=$2",
-                    &[key(self.event), key(self.version)],
-                )?
-                .is_none()
         {
             return Ok(None);
         }

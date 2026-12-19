@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { DesktopWindow } from './DesktopWindow'
+import { setAppearance } from './appearance'
 
 const frame = vi.hoisted(() => ({
   isMaximized: vi.fn(),
   setDecorations: vi.fn(),
+  setTheme: vi.fn(),
   minimize: vi.fn(),
   toggleMaximize: vi.fn(),
   close: vi.fn(),
@@ -15,12 +17,14 @@ beforeEach(() => {
   vi.stubGlobal('isTauri', true)
   frame.isMaximized.mockResolvedValue(false)
   frame.setDecorations.mockResolvedValue(undefined)
+  frame.setTheme.mockResolvedValue(undefined)
   frame.minimize.mockResolvedValue(undefined)
   frame.toggleMaximize.mockResolvedValue(undefined)
   frame.close.mockResolvedValue(undefined)
 })
 afterEach(() => {
   cleanup()
+  setAppearance('system')
   vi.restoreAllMocks()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
@@ -31,6 +35,16 @@ function mount(platform: string) {
   const { container } = render(<DesktopWindow>记忆空间</DesktopWindow>)
   return container.firstElementChild!
 }
+
+test.each(['MacIntel', 'Win32', 'Linux x86_64'])('%s follows appearance changes', async (platform) => {
+  mount(platform)
+  expect(frame.setTheme).toHaveBeenLastCalledWith(null)
+  for (const mode of ['dark', 'light', 'system'] as const) {
+    await act(async () => setAppearance(mode))
+    expect(frame.setTheme).toHaveBeenLastCalledWith(mode === 'system' ? null : mode)
+    if (mode !== 'system') expect(document.documentElement.dataset.theme).toBe(mode)
+  }
+})
 
 test('macOS uses the system traffic lights over the title bar', () => {
   expect(mount('MacIntel').getAttribute('data-frame')).toBe('mac')

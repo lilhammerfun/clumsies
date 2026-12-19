@@ -11,15 +11,30 @@ impl Active {
         workers.spawn(profile.clone().maintain_cloud());
         workers.spawn(profile.clone().maintain_capacity());
         if services.background_judge() {
-            workers.spawn(profile.clone().review_feedback(services.clone()));
+            let mut feedback = services.clone();
+            feedback.extractor = None;
+            workers.spawn(profile.clone().review_feedback(feedback));
         }
-        if services.extractor.is_some() {
-            workers.spawn(profile.clone().analyze(services));
+        let mut active = Self {
+            profile,
+            workers,
+            services,
+            extraction: JoinSet::new(),
+            verified: Default::default(),
+        };
+        active.start_extraction();
+        active
+    }
+
+    pub(super) fn start_extraction(&mut self) {
+        if self.services.extractor.is_some() {
+            self.extraction
+                .spawn(self.profile.clone().analyze(self.services.clone()));
         }
-        Self { profile, workers }
     }
 
     pub(super) async fn close(mut self) {
+        self.extraction.shutdown().await;
         self.workers.shutdown().await;
         // Blocking commits that started before cancellation keep their mutex.
         // Cross that barrier before opening another handle to the same file.

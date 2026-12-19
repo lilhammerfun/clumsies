@@ -32,6 +32,7 @@ struct Job {
     application: Option<String>,
     ambiguous: bool,
     local_models: bool,
+    feedback_allowed: bool,
 }
 
 impl Services {
@@ -40,17 +41,20 @@ impl Services {
         let Some(endpoint) = &self.extractor else {
             return Ok(false);
         };
-        let Some(mut job) = db.write(select).await? else {
+        let scope = endpoint.extraction_scope();
+        let Some(mut job) = db.write(move |tx| select(tx, scope)).await? else {
             return Ok(false);
         };
         let query = job.materials[0].user.clone();
         if job.ambiguous {
-            if let Some(judge) = &self.judge {
-                let timeout = if self.background_judge() {
-                    Duration::from_secs(45)
-                } else {
-                    Duration::from_millis(300)
-                };
+            // Background feedback consent only covers new host replies.
+            // It never permits replaying a historical message for disambiguation.
+            if let Some(judge) = self
+                .judge
+                .as_ref()
+                .filter(|_| job.feedback_allowed && !self.background_judge())
+            {
+                let timeout = Duration::from_millis(300);
                 let decision = tokio::time::timeout(timeout, judge.distinguishes(&query)).await;
                 match decision {
                     Ok(Ok(true)) => {}
@@ -121,10 +125,12 @@ impl Services {
     }
 }
 
-fn select(tx: &mut Connection) -> Result<Option<Job>> {
+fn select(tx: &mut Connection, scope: Id) -> Result<Option<Job>> {
     let settings = store::settings(tx)?;
     if !settings.values.observe
-        || !settings.values.external_analysis
+        || !settings
+            .extraction
+            .is_some_and(|g| g.enabled && g.scope == scope)
         || !settings.values.keep_originals
     {
         return Ok(None);
@@ -148,6 +154,7 @@ fn select(tx: &mut Connection) -> Result<Option<Job>> {
         application: None,
         ambiguous: false,
         local_models: settings.values.local_models,
+        feedback_allowed: settings.values.external_analysis,
         revisions: Vec::new(),
     };
     if !append(tx, &mut job, event, row.id("version")?)? {
@@ -277,14 +284,7 @@ fn append(tx: &mut Connection, job: &mut Job, id: Id, expected: Id) -> Result<bo
         mentions: event.mentions,
         id,
         occurred_at: event.occurred_at.unwrap_or(event.seen_at),
-        goal: if episode.mixed_projects {
-            String::new()
-        } else {
-            episode.goal
-        },
         user: text::short(&original.text, 1400),
-        action: episode.action.filter(|_| !episode.mixed_projects),
-        outcome: episode.outcome.filter(|_| !episode.mixed_projects),
     });
     Ok(true)
 }

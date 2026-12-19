@@ -343,6 +343,18 @@ fn verify(conn: &mut Connection, scope: &Scope<'_>, doc: &Document) -> Result<Op
                 return Ok(None);
             }
             if !scope.history {
+                // Older hooks and partial imports can contain just tool activity.
+                // Keep these records available for inspection, not automatic recall.
+                if conn
+                    .one(
+                        "SELECT id FROM records WHERE parent=$1 AND kind='observation'
+                         AND deleted=false AND actor='user' LIMIT 1",
+                        &[key(e.experience)],
+                    )?
+                    .is_none()
+                {
+                    return Ok(None);
+                }
                 // Do not reintroduce an obsolete rule through an episode.
                 if !store::incoming(conn, e.experience, &["previous_experience"])?.is_empty() {
                     return Ok(None);

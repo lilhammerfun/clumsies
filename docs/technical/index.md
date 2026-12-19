@@ -14,7 +14,7 @@ The graph represents the agent’s understanding. It can be wrong. If the user s
 
 ### Version scope
 
-The [0.21.2 CLI](../reference/cli) supports valid-time and record-time queries and [identity splits and merges](./identity). [Node strength](./retention#node-strength) is tracked separately from evidence for a relationship. [Evaluation tools](./evaluation) are available in the source tree. Integrations should read the values returned for each request.
+The [0.21.3 CLI](../reference/cli) supports valid-time and record-time queries and [identity splits and merges](./identity). [Node strength](./retention#node-strength) is tracked separately from evidence for a relationship. [Evaluation tools](./evaluation) are available in the source tree. Integrations should read the values returned for each request.
 
 ## The path to an answer
 
@@ -41,7 +41,7 @@ A new relationship can appear in the graph before semantic search finds it. Chec
 | Component | Technology | Responsibility |
 | --- | --- | --- |
 | Desktop | Tauri 2, React 19, TypeScript, Vite | One memory space across three operating systems. Tauri commands handle file selection, connections and local operations |
-| Graph and UI | AntV G6, d3-force, TanStack Query and Virtual, Base UI | Drawing, layout, incremental reads and long lists. Position affects only the view |
+| Graph and UI | AntV G6, Dagre, TanStack Query and Virtual, Base UI | Drawing, layout, incremental reads and long lists. Position affects only the view |
 | Host integration | Rust CLI, hooks, MCP over stdio | Normalize visible events, deliver context and accept usage reports |
 | Local service | Rust, Tokio, `clumsiesd`, HawDB | Own the active library, transactions, relationship queries and retrieval deadlines |
 | Analysis and search | Local rules, optional SystemOne, Chronicle prompt templates, FastEmbed | Recognize explicit statements, classify feedback, propose assertions and run semantic search locally. See [configuration](../guides/agent-runtime) |

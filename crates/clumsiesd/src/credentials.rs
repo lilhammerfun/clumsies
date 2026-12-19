@@ -1,8 +1,8 @@
-//! Session tokens stay in the daemon and never enter desktop state.
+//! The session and each model connection have separate credential items.
 use clumsies_memory::Id;
 use std::{fmt, path::Path, sync::Arc};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use thiserror::Error;
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
@@ -24,9 +24,9 @@ impl fmt::Debug for ServerCredentials {
     }
 }
 
-pub trait CredentialStore: Send + Sync {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError>;
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError>;
+pub trait CredentialStore<T = ServerCredentials>: Send + Sync {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError>;
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError>;
     fn clear(&self) -> Result<(), CredentialStoreError>;
 }
 
@@ -45,16 +45,37 @@ impl CredentialStoreError {
 }
 
 pub fn for_root(root: &Path) -> Arc<dyn CredentialStore> {
+    item(root, "credentials", "personal-session")
+}
+
+pub fn for_model<T: Serialize + DeserializeOwned>(
+    root: &Path,
+    library: Id,
+    id: Id,
+) -> Arc<dyn CredentialStore<T>> {
+    let name = format!("model-{library}-{id}");
+    item(root, &name, &name)
+}
+
+fn item<T: Serialize + DeserializeOwned>(
+    root: &Path,
+    _name: &str,
+    _account: &str,
+) -> Arc<dyn CredentialStore<T>> {
     #[cfg(target_os = "macos")]
     if std::env::var_os("CLUMSIES_HOME").is_some()
         && std::env::var("CLUMSIES_CREDENTIAL_FILE").as_deref() == Ok("1")
     {
-        return Arc::new(FileStore(root.join("credentials.json")));
+        return Arc::new(FileStore(root.join(format!("{_name}.json"))));
     }
     #[cfg(any(windows, target_os = "macos"))]
-    return Arc::new(SystemCredentialStore::personal(root));
+    {
+        let mut store = SystemCredentialStore::personal(root);
+        store.account = _account.into();
+        Arc::new(store)
+    }
     #[cfg(all(unix, not(target_os = "macos")))]
-    Arc::new(FileStore(root.join("credentials.json")))
+    Arc::new(FileStore(root.join(format!("{_name}.json"))))
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -75,8 +96,8 @@ impl SystemCredentialStore {
 }
 
 #[cfg(target_os = "macos")]
-impl CredentialStore for SystemCredentialStore {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError> {
+impl<T: Serialize + DeserializeOwned> CredentialStore<T> for SystemCredentialStore {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError> {
         use security_framework::passwords::get_generic_password;
         use security_framework_sys::base::errSecItemNotFound;
 
@@ -96,11 +117,11 @@ impl CredentialStore for SystemCredentialStore {
         })
     }
 
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError> {
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError> {
         use security_framework::passwords::set_generic_password;
 
         let bytes = serde_json::to_vec(credentials).map_err(|error| {
-            CredentialStoreError::new(format!("failed to encode Server credentials: {error}"))
+            CredentialStoreError::new(format!("failed to encode credentials: {error}"))
         })?;
         set_generic_password(&self.service, &self.account, &bytes).map_err(|error| {
             CredentialStoreError::new(format!("failed to update the macOS Keychain item: {error}"))
@@ -126,8 +147,8 @@ impl CredentialStore for SystemCredentialStore {
 struct FileStore(std::path::PathBuf);
 
 #[cfg(unix)]
-impl CredentialStore for FileStore {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError> {
+impl<T: Serialize + DeserializeOwned> CredentialStore<T> for FileStore {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError> {
         match std::fs::read(&self.0) {
             Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| {
                 CredentialStoreError::new(format!(
@@ -141,10 +162,10 @@ impl CredentialStore for FileStore {
         }
     }
 
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError> {
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError> {
         let path = &self.0;
         let bytes = serde_json::to_vec(credentials).map_err(|error| {
-            CredentialStoreError::new(format!("failed to encode Server credentials: {error}"))
+            CredentialStoreError::new(format!("failed to encode credentials: {error}"))
         })?;
         let temporary = path.with_extension(format!("{}.tmp", Id::new_v4()));
         write_owner_only(&temporary, &bytes)?;
@@ -221,8 +242,9 @@ mod vault_tests {
     fn personal_credential_round_trip() {
         let scope = tempfile::tempdir().unwrap();
         let store = SystemCredentialStore::personal(scope.path());
+        let store: &dyn CredentialStore = &store;
         assert_eq!(store.load().unwrap(), None);
-        let cleanup = KeychainCleanup(&store);
+        let cleanup = KeychainCleanup(store);
         let credentials = ServerCredentials {
             server_url: "https://clumsies.example.com".to_owned(),
             access_token: "keychain-smoke-access".to_owned(),
@@ -232,6 +254,17 @@ mod vault_tests {
         };
 
         store.replace(&credentials).unwrap();
+        let library = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let model = super::for_model::<String>(scope.path(), library, id);
+        let other = super::for_model::<String>(scope.path(), Uuid::new_v4(), id);
+        model.replace(&"isolated-model-test".into()).unwrap();
+        let round_trip = model.load().unwrap();
+        let isolated = other.load().unwrap();
+        model.clear().unwrap();
+        assert_eq!(round_trip.as_deref(), Some("isolated-model-test"));
+        assert_eq!(isolated, None);
+        assert_eq!(model.load().unwrap(), None);
         assert_eq!(store.load().unwrap(), Some(credentials));
         store.clear().unwrap();
         assert_eq!(store.load().unwrap(), None);
@@ -239,7 +272,7 @@ mod vault_tests {
         drop(cleanup);
     }
 
-    struct KeychainCleanup<'a>(&'a SystemCredentialStore);
+    struct KeychainCleanup<'a>(&'a dyn CredentialStore);
 
     impl Drop for KeychainCleanup<'_> {
         fn drop(&mut self) {

@@ -226,7 +226,7 @@ async fn systemone_feedback_evaluation() {
         Ok("full") => true,
         _ => panic!("use bun run verify:systemone to request remote evaluation"),
     };
-    let services = Services::configured().unwrap();
+    let services = Services::configured();
     let endpoint = services
         .judge
         .as_ref()

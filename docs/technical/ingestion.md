@@ -14,7 +14,11 @@ A session log belongs to the host. Hooks deliver visible events as they happen. 
 | `Stop` | Record the visible final answer if the host supplied one |
 | `Interrupt` | Record an interrupted outcome on hosts that emit this event |
 
-Tool arguments, terminal output and hidden reasoning are excluded from tool events. Visible user messages and replies can still contain that material. [Connection settings](../guides/agent-runtime) control recording, recall, retention and external analysis separately. Importing a log grants no runtime access to that host.
+Live tool calls, replies and interrupts can only extend a recorded prompt. Clumsies matches the host, session and turn. If the host omits the turn identifier, it uses the most recent prompt in that host session. It skips events with no matching prompt.
+
+Older versions and manual imports can leave partial conversations containing only tool calls or replies. Summaries without a user prompt are excluded from routine recall. They remain available for inspection and historical queries.
+
+Tool arguments, terminal output and hidden reasoning are excluded from tool events. Visible user messages and replies can still contain that material. [Connection settings](../guides/agent-runtime) control recording, recall, retention, feedback analysis and knowledge extraction separately. Importing a log grants no runtime access to that host.
 
 ### Recognizing retries
 
@@ -50,7 +54,7 @@ The first three branches skip retrieval. The fourth can [raise the allowance](./
 
 ### SystemOne and uncertainty
 
-Local rules handle clear stop instructions, corrections and execution errors directly. With SystemOne configured and recording, original retention and external analysis permitted, the service can send the goal, prior action, known outcome and current passage for a quick judgment.
+Local rules handle clear stop instructions, corrections and execution errors directly. With SystemOne configured and recording, original retention and feedback analysis permitted, the service can send the goal, prior action, known outcome and current passage for a quick judgment.
 
 **Classification.** Separate `Choice` questions identify the target, assessment and emotion. For $K$ options, the provider returns its selection $c$ and the full distribution $(p_1,\ldots,p_K)$. Option IDs must match the request, and the probabilities must satisfy
 
@@ -134,9 +138,13 @@ Adjacent spans are disjoint. `apply_feedback` keeps the local assessment when a 
 
 The service checks permissions, versions and originals before and after review. Removing the original or withdrawing permission prevents a stale write. A review can update feedback and analysis priority while preserving the retrieval decision already applied. Replaying the event cannot trigger another expansion.
 
-Set `CLUMSIES_SYSTEMONE_MODEL` to include `model` in each request. Changing the model requires renewed external analysis consent. See the [integration guide](../guides/agent-runtime) for configuration. See the [synthetic feedback evaluation](./evaluation#systemone) for model quality and latency.
+Set `CLUMSIES_SYSTEMONE_MODEL` to include `model` in each request. Changing the model requires renewed feedback analysis consent. See the [integration guide](../guides/agent-runtime) for configuration. See the [synthetic feedback evaluation](./evaluation#systemone) for model quality and latency.
 
 ## Extracting facts
+
+Feedback and extraction have separate grants. `check_model` runs entity and relationship extraction on a fictional message and verifies the participants, direction and predicate. It issues a single-use ticket bound to the login, settings version, endpoint and model. The ticket expires after five minutes. No sample is stored. Only `connect_model` can accept a ticket and enable extraction.
+
+Only new host messages enter the queue by default. Opting into history covers complete user messages in the reviewed set whose original records still exist and whose versions match. Later backfills use `preview_history` and `process_history` to check the scope. Model requests run without a storage lock. The worker verifies settings and evidence versions again before requesting relationships and before committing results.
 
 Local rules can recognize directly stated facts and instructions. The graph extractor reuses the `extract_nodes` and `extract_edges` prompt templates from `chronicle-core`. It identifies entities in the user’s words, then proposes directed relationships among candidates. The service checks material IDs, subjects, literal values and conditions before accepting a proposal.
 

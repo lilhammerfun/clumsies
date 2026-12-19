@@ -8,6 +8,7 @@ interface Session {
   library: Library
   api: ReturnType<typeof desktop>
   refresh: () => Promise<void>
+  restart?: { run: () => void; busy: boolean; error: unknown; reset: () => void }
 }
 
 const Current = createContext<Session | null>(null)
@@ -24,6 +25,7 @@ export function Personal({
   status,
   library,
   refresh,
+  restart,
   children,
 }: Omit<Session, 'api'> & { children: ReactNode }) {
   const [client] = useState(
@@ -41,7 +43,9 @@ export function Personal({
   }, [client, library.generation])
   return (
     <QueryClientProvider client={client}>
-      <Current.Provider value={{ api, status, library, refresh }}>{children}</Current.Provider>
+      <Current.Provider value={{ api, status, library, refresh, restart }}>
+        {children}
+      </Current.Provider>
     </QueryClientProvider>
   )
 }

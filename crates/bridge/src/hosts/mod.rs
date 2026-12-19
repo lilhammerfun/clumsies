@@ -52,6 +52,28 @@ pub struct Connection {
     pub connected: bool,
 }
 
+/// A host grant may survive removal of the hook file, a moved installation
+/// or another account taking ownership. Reading status never repairs files.
+pub fn installed(library: Id, authorized: Vec<String>) -> Vec<String> {
+    let Ok(path) = env::current_exe() else {
+        return Vec::new();
+    };
+    let executable = path.with_file_name(format!("clumsies{}", env::consts::EXE_SUFFIX));
+    authorized
+        .into_iter()
+        .filter(|name| {
+            let host = match name.as_str() {
+                "codex" => Host::Codex,
+                "claude" => Host::Claude,
+                _ => return true,
+            };
+            host.file()
+                .and_then(|file| config::installed(&file, &executable, host, library))
+                .unwrap_or(false)
+        })
+        .collect()
+}
+
 /// Only the resident daemon owns the settings CAS. A stale request restores
 /// the original file if nobody else edited it in the meantime.
 pub async fn connect(

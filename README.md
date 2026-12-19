@@ -29,14 +29,17 @@ bun run dev
 ```
 
 1. Enter a test address and choose **发送验证码**. When using the default development database without Resend, open the **Local development inbox** link printed in the API terminal and enter the six-digit code. Release builds use the hosted service. Debug builds use loopback and a separate `Personal Dev` directory for the daemon, credentials and local libraries.
-2. Click your avatar in the upper right and choose **设置 → 接入与导入**. Connect Codex or Claude Code, review the generated hooks in the host and start a fresh conversation. You can also import a selected JSONL transcript.
-3. State an explicit preference. Search for the preference in the top bar, check where it applies and expand its source to read your original message. Change the maximum recall time under **检索与保留**.
+2. In **设置记忆空间**, choose Codex or Claude Code. Review the configuration file before granting access. If the host prompts for approval, verify the path to the local `clumsies hook` command.
+3. Select **连接模型**, choose a provider and test extraction with a fictional example. Choose **仅处理新消息** for new messages only, or explicitly include existing conversations. Manage the connection under **设置 → 语言模型**. See [Connect an agent](docs/guides/agent-runtime.md).
+4. State an explicit preference. Search for the preference in the top bar, check where it applies and expand its source to read your original message. Change the maximum recall time under **检索与保留**.
 
 The [first memory tutorial](docs/quickstart/index.md) also works without editing any host configuration. Connecting a host changes its local settings. The daemon can continue after the window closes. Knowledge and summaries sync by default and may contain excerpts. Original transcripts stay local by default. Read [retention and privacy](docs/guides/memory.md) before importing sensitive material.
 
 ## Review the desktop UI in a browser
 
 With dependencies installed and Docker running, run `bun run preview:desktop` from the repository root. The script uses Python 3, Rust and Node.js (20.19 or later in the 20.x series, or 22.12+). The command starts its own services.
+
+To inspect setup with a sample conversation and Codex already connected, run `bun run preview:desktop --setup --port 1422` and open the [setup preview](http://127.0.0.1:1422/). Key entry and model testing are available only in the desktop app.
 
 Open the [local preview](http://127.0.0.1:1421/), search for Clumsies and select the project. In the details panel, click HawDB to open that node. To see how the two are connected, expand **数据库** (Database) and click the memory to inspect its source.
 

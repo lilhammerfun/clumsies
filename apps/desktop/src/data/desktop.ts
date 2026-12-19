@@ -15,6 +15,8 @@ import type {
   IndexStatus,
   Item,
   Meaning,
+  ModelCheck,
+  ModelSource,
   Page,
   Provided,
   Settings,
@@ -45,6 +47,12 @@ interface Operations {
   delete: [Version, null]
   capacity: [Version, Assessment]
   configure: [Settings, Settings]
+  check_model: [ModelSource, ModelCheck]
+  connect_model: [{ ticket: Id; include_history: boolean }, null]
+  disconnect_model: [{ version: Id }, null]
+  retry_extraction: [{ version: Id }, null]
+  preview_history: [undefined, { snapshot: Id; conversations: number; messages: number }]
+  process_history: [{ snapshot: Id }, null]
   sync: [undefined, SyncStatus]
   rebuild: [undefined, IndexStatus]
   logout: [undefined, boolean]

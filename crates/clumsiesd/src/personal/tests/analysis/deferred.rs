@@ -28,6 +28,34 @@ async fn exchange(l: &Library, session: &str, reply: &str) -> ObservationInput {
 }
 
 #[tokio::test]
+async fn background_reviews_only_enqueue_live_replies_even_when_an_import_retries() {
+    let (service, server) = serve().await;
+    let service = service.with_background_judge();
+    let l = Library::open().await;
+    external(&l, true).await;
+    let imported = exchange(&l, "imported", "还差维护成本").await;
+    service.import(&l.db, vec![imported]).await.unwrap();
+    let retry = exchange(&l, "retry", "还差升级时间").await;
+    service
+        .observe(
+            &l.db,
+            retry,
+            SourceAccess::Import,
+            Duration::from_millis(120),
+        )
+        .await
+        .unwrap();
+    let live = exchange(&l, "live", "还差安装说明").await;
+    let receipt = observe(&l, &service, live).await;
+    service.review(&l.db, next(&l).await).await.unwrap();
+    let Fact::Observation(event) = l.document(receipt.event).await.fact else {
+        panic!()
+    };
+    assert!(event.feedback.iter().any(|f| f.judge == Judge::SystemOne));
+    assert!(server.calls.load(Ordering::SeqCst) > 0);
+}
+
+#[tokio::test]
 async fn review_enriches_attention_without_changing_the_turn_or_creating_evidence() {
     let (service, server) = serve().await;
     let service = service.with_background_judge();

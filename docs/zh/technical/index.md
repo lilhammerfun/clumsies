@@ -14,7 +14,7 @@
 
 ### 版本范围
 
-[0.21.2 命令行](../reference/cli)支持按有效时间与记录时间查找，也可以[拆分或合并同名对象](./identity)。[节点强度](./retention#node-strength)与关系的证据分别统计。[评估工具](./evaluation)随源码提供。集成时请读取每次请求的实际返回值。
+[0.21.3 命令行](../reference/cli)支持按有效时间与记录时间查找，也可以[拆分或合并同名对象](./identity)。[节点强度](./retention#node-strength)与关系的证据分别统计。[评估工具](./evaluation)随源码提供。集成时请读取每次请求的实际返回值。
 
 ## 回答前的调用
 
@@ -41,7 +41,7 @@
 | 位置 | 实现 | 职责 |
 | --- | --- | --- |
 | 桌面客户端 | Tauri 2、React 19、TypeScript、Vite | 三个平台共用记忆空间。Tauri 命令提供文件选择、接入和本机操作 |
-| 图谱与界面 | AntV G6、d3-force、TanStack Query 与 Virtual、Base UI | 绘制、布局、增量读取和长列表显示。节点位置只影响画面 |
+| 图谱与界面 | AntV G6、Dagre、TanStack Query 与 Virtual、Base UI | 绘制、布局、增量读取和长列表显示。节点位置只影响画面 |
 | 宿主接入 | Rust CLI、Hook、MCP 标准输入输出 | 转换可见事件和来源标识，提供上下文，接收采用报告 |
 | 本机服务 | Rust、Tokio、`clumsiesd`、HawDB | 管理当前个人库、写入事务、关系查询和检索期限 |
 | 分析与检索 | 本机规则、可选 SystemOne、Chronicle 提示模板、FastEmbed | 分别负责直接识别、反馈分类、抽取建议和本机语义检索。可独立启停的选项见[分析服务](../guides/agent-runtime) |

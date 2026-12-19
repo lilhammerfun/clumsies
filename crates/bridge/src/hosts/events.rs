@@ -52,6 +52,20 @@ pub(crate) fn tool_status(data: &Value) -> Option<String> {
     }
 }
 
+// A message or tool ID identifies an individual event, not the user's turn.
+pub fn hook_prompt_id(source: &Source, body: &Value) -> Option<Id> {
+    let turn = body["turn_id"]
+        .as_str()
+        .or_else(|| body["prompt_id"].as_str())?;
+    Some(
+        Source {
+            event: format!("prompt:{turn}"),
+            ..source.clone()
+        }
+        .id(),
+    )
+}
+
 pub fn from_hook(host: Host, body: &Value) -> Vec<ObservationInput> {
     let Some(session) = body["session_id"].as_str().filter(|s| !s.is_empty()) else {
         return vec![];

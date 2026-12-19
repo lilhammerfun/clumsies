@@ -22,6 +22,7 @@ pub(super) use statements::{assertion, environment, project_label, supports_attr
 use std::collections::{BTreeMap, BTreeSet};
 pub(super) use temporal::{closes, expired_before};
 
+#[derive(Default)]
 pub(super) struct Catalog {
     by_name: BTreeMap<String, Vec<Entity>>,
     matcher: Option<AhoCorasick>,

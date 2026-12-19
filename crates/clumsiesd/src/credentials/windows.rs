@@ -25,8 +25,8 @@ impl SystemCredentialStore {
     }
 }
 
-impl CredentialStore for SystemCredentialStore {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError> {
+impl<T: Serialize + DeserializeOwned> CredentialStore<T> for SystemCredentialStore {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError> {
         let target = self.target_name()?;
         unsafe {
             let mut credential = std::ptr::null_mut();
@@ -54,13 +54,13 @@ impl CredentialStore for SystemCredentialStore {
         }
     }
 
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError> {
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError> {
         let mut target = self.target_name()?;
         let mut bytes = serde_json::to_vec(credentials)
             .map_err(|_| CredentialStoreError::new("Could not encode credentials"))?;
         if bytes.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
             return Err(CredentialStoreError::new(
-                "Session exceeds the Windows credential vault size limit",
+                "Value exceeds the Windows credential vault size limit",
             ));
         }
         let credential = CREDENTIALW {
@@ -103,6 +103,7 @@ mod tests {
         let store = SystemCredentialStore::personal(
             &std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()),
         );
+        let store: &dyn CredentialStore = &store;
         assert_eq!(store.load().unwrap(), None);
         let value = ServerCredentials {
             server_url: "https://example.invalid".into(),

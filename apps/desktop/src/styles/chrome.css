@@ -1,14 +1,11 @@
 .desktop-window {
   height: 100%;
-  --caption-height: 56px;
+  --caption-height: var(--desktop-toolbar-height);
   --caption-left: clamp(16px, 2vw, 30px);
   --caption-right: clamp(14px, 1.5vw, 24px);
 }
 .desktop-window[data-frame='mac'] {
   --caption-left: 100px;
-}
-.desktop-window[data-frame='mac'] .signin > .brand {
-  left: max(100px, 10vw);
 }
 .desktop-window[data-frame='custom'] {
   --caption-right: 144px;
@@ -35,6 +32,7 @@
 .topbar {
   @apply relative z-10 grid shrink-0 select-none items-center border-b;
   height: var(--caption-height);
+  border-color: var(--frame-line);
   grid-template-columns: 1fr min(48vw, calc(100% - var(--search-gutters, 436px)), 536px) 1fr;
 }
 .topbar .brand {
@@ -49,19 +47,22 @@
   @apply flex items-center justify-self-end gap-1.5;
   margin-right: var(--caption-right);
 }
+.workspace-actions .inspector-toggle { @apply size-8; }
 .workspace-actions .inspector-toggle[aria-expanded=true] { @apply bg-accent text-foreground; }
 .workspace-actions .inspector-toggle svg { @apply size-5; }
 .account-menu { @apply relative; }
 .account-menu .account-trigger {
-  @apply relative size-10 p-0;
+  @apply relative size-8 p-0;
 }
 .account-avatar {
-  @apply grid size-[30px] shrink-0 place-items-center rounded-full font-semibold leading-none;
-  background: var(--wood);
-  color: var(--ink);
+  @apply grid size-[22px] shrink-0 place-items-center rounded-full font-semibold leading-none;
+  background: var(--control);
+  color: var(--muted);
+  font-size: var(--text-detail);
+  font-weight: 650;
 }
 .account-alert {
-  @apply absolute left-7 top-0.5 size-2.5 rounded-full border-2 border-background bg-destructive;
+  @apply absolute right-0 top-0.5 size-2.5 rounded-full border-2 border-background bg-destructive;
 }
 .account-summary {
   @apply mx-1 mb-1 grid min-w-0 gap-0.5 border-b px-1.5 pb-2 pt-1;
@@ -75,7 +76,7 @@
   @apply mb-1 flex items-center gap-3 px-2.5 pb-3;
 }
 .account-identity .account-avatar {
-  @apply size-10 text-base;
+  @apply size-8 text-sm;
 }
 @media (max-width: 750px) {
   .topbar {

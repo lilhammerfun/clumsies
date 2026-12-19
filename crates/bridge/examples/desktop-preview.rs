@@ -46,6 +46,8 @@ mod tests {
             Command::Sync,
             Command::Rebuild,
             Command::Shutdown,
+            Command::CheckModel(clumsies_bridge::api::ModelSource::Environment),
+            Command::PreviewHistory,
         ] {
             let request = Envelope {
                 command,

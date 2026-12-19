@@ -31,7 +31,13 @@ impl Client {
     }
 
     pub async fn call(&self, input: Envelope) -> Reply {
-        match timeout(Duration::from_secs(75), self.request(input)).await {
+        // A model check performs two sequential, separately bounded requests.
+        let deadline = if matches!(input.command, Command::CheckModel(_)) {
+            135
+        } else {
+            75
+        };
+        match timeout(Duration::from_secs(deadline), self.request(input)).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(e)) => {
                 tracing::debug!(kind=?e.kind(),"local request did not finish");

@@ -3,7 +3,10 @@
 use super::{Client, HostCommand, Id, Result, Value, agent, call, input, json, status, typed};
 use clumsies_bridge::{
     api::PromptResult,
-    hosts::{Host, events::from_hook},
+    hosts::{
+        Host,
+        events::{from_hook, hook_prompt_id},
+    },
 };
 use clumsies_memory::{experience::Actor, feedback::Response};
 use std::time::Duration;
@@ -74,7 +77,13 @@ async fn deliver(host: Host, managed: Option<Id>, body: &Value) -> Result<()> {
             }
             return Ok(());
         }
-        call(&client, Some(id), agent(HostCommand::Observe(input))).await?;
+        let prompt = hook_prompt_id(&input.source, body);
+        call(
+            &client,
+            Some(id),
+            agent(HostCommand::HookFollowUp { input, prompt }),
+        )
+        .await?;
     }
     Ok(())
 }

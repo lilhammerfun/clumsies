@@ -12,9 +12,9 @@ const listeners = new Set<() => void>()
 function initial(): Appearance {
   try {
     const saved = localStorage.getItem(storageKey)
-    return choices.find((value) => value === saved) ?? 'dark'
+    return choices.find((value) => value === saved) ?? 'system'
   } catch {
-    return 'dark'
+    return 'system'
   }
 }
 
