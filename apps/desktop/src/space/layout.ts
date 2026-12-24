@@ -1,29 +1,114 @@
 import { AntVDagreLayout } from '@antv/g6/esm/exports'
-import type { Id } from '../data/contracts'
-import type { Scene } from './model'
+import type { GraphPoint, Id } from '../data/contracts'
+import { nodeType, type Scene } from './model'
 
 type Point = [number, number]
+export type MapLayout = 'full' | 'compact' | 'stacked'
 const capacity = 500
-export const parallelGap = 44
+export const parallelGap = 38
+
+function glyphWidth(c: string) {
+  if (/[ilI.,:;! |']/u.test(c)) return 5
+  if (/[MWmw]/u.test(c)) return 16
+  if (/[a-z0-9]/u.test(c)) return 9
+  return /[A-Z]/u.test(c) ? 12 : 16
+}
 
 // Reserve the same footprint for collision handling and the G6 key shape.
-// Long names wrap within two lines. The full name remains in the inspector.
-export function nodeBox(label: string, scale = 1) {
-  const text = Array.from(label, (c) =>
-    /[ilI.,:;! |']/u.test(c) ? 5 : /[a-z0-9]/u.test(c) ? 9 : /[A-Z]/u.test(c) ? 12 : 16,
-  ).reduce<number>((a, b) => a + b, 0)
-  // At smaller zooms wrap the text instead of growing the node over its
-  // connecting verb. Keep the same maximum of two lines at every scale.
-  const base = Math.max(76, text + 34)
-  const width = Math.min(204, base * scale, base + 32)
-  const lines = text * scale > width - 18 ? 2 : 1
-  return { width, height: 20 + lines * 20 * scale }
+// Reserve a single row for the name and type. Give the name the whole
+// row first if the pair does not fit, before wrapping a long name.
+export function nodeBox(node: GraphPoint, scale = 1, compact = false) {
+  const label = node.label.replace(/\s+/gu, ' ').trim()
+  const text = Array.from(label, glyphWidth).reduce((a, b) => a + b, 0)
+  const iconBox = Math.min(31, (compact ? 19 : 22) * scale)
+  const inset = compact ? 11 : 14
+  const left = inset + iconBox + (compact ? 7 : 9)
+  const limit = compact ? 192 : 240
+  const category = nodeType(node).replace(/\s+/gu, ' ').trim()
+  const typeWidth = Array.from(category).length * 12 + (compact ? 8 : 10)
+  const content = left + text + 3 + inset
+  const caption = scale <= 1.2 && content + typeWidth <= limit ? category : ''
+  const reserve = caption ? typeWidth : 0
+  const width = Math.min(limit, Math.max(compact ? 114 : 124, content + reserve + (scale - 1) * 48))
+  const labelWidth = width - left - inset - reserve
+  const lines = text > 120 && text * scale > labelWidth ? 2 : 1
+  const size = Math.round((compact ? 15 : 16) * scale)
+  const fontSize =
+    lines === 1 ? Math.min(size, Math.floor((16 * labelWidth) / Math.max(1, text))) : size
+  const lineHeight = fontSize * 1.25
+  const height = Math.max(compact ? 42 : 46, lines * lineHeight + 16)
+  return {
+    width,
+    height,
+    label,
+    caption,
+    labelWidth,
+    lines,
+    fontSize,
+    lineHeight,
+    left,
+    iconBox,
+    inset,
+  }
+}
+
+// Keep Dagre's spacing, but try a second ordering for shared neighbors.
+// Moving an entire equal-height slot never changes the size of a column.
+function separateBranches(
+  scene: Scene,
+  positions: Map<Id, Point>,
+  boxes: Map<Id, { height: number }>,
+) {
+  const edges = scene.edges.map(({ source, target }) =>
+    positions.get(source)![0] < positions.get(target)![0] ? [source, target] : [target, source],
+  )
+  const x = (id: Id) => positions.get(id)![0]
+  const y = (id: Id) => positions.get(id)![1]
+  function crossings() {
+    let count = 0
+    for (const [a, b] of edges) {
+      for (const [c, d] of edges) {
+        if (x(a) === x(c) && x(b) === x(d) && y(a) < y(c) && y(b) > y(d)) count++
+      }
+    }
+    return count
+  }
+  const initial = crossings()
+  if (!initial) return
+  const before = new Map(positions)
+  const groups = new Map<string, Id[]>()
+  for (const [id, box] of boxes) {
+    const key = x(id) + ':' + box.height
+    const group = groups.get(key) ?? []
+    group.push(id)
+    groups.set(key, group)
+  }
+  // Put shared dependencies between the projects that use them. A second
+  // pass lets changes at one end propagate to the other end of a chain.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const ids of groups.values()) {
+      if (ids.length < 2) continue
+      const center = new Map<Id, number>()
+      for (const id of ids) {
+        const neighbors = edges.flatMap(([a, b]) => (id === a ? [y(b)] : id === b ? [y(a)] : []))
+        center.set(
+          id,
+          neighbors.length ? neighbors.reduce((a, b) => a + b, 0) / neighbors.length : y(id),
+        )
+      }
+      const slots = ids.sort((a, b) => y(a) - y(b)).map((id) => positions.get(id)!)
+      ids.sort((a, b) => center.get(a)! - center.get(b)!)
+      ids.forEach((id, i) => positions.set(id, slots[i]))
+    }
+  }
+  if (crossings() >= initial) before.forEach((point, id) => positions.set(id, point))
 }
 
 // Reuse G6's layered layout for both the overview and focused statements.
 // Leave extra room between rows when G6 fans out several parallel edges.
-async function arrange(scene: Scene) {
-  const boxes = new Map(scene.nodes.map((n) => [n.target.id, nodeBox(n.label)]))
+async function arrange(scene: Scene, focus: Id | undefined, mode: MapLayout) {
+  const compact = mode !== 'full'
+  const boxes = new Map(scene.nodes.map((n) => [n.target.id, nodeBox(n, 1, compact)]))
   const pairs = new Set<string>()
   const edges = scene.edges.map(({ source, target }, index) => {
     const key = JSON.stringify([source, target].sort())
@@ -32,12 +117,19 @@ async function arrange(scene: Scene) {
       boxes.get(target)!.height += parallelGap
     }
     pairs.add(key)
-    return { id: String(index), source, target }
+    // Fold incoming neighbors onto the same side in very narrow panels.
+    // This is layout only. Arrows always follow the original statement.
+    return compact && target === focus
+      ? { id: String(index), source: target, target: source }
+      : { id: String(index), source, target }
   })
+  const isolated = scene.edges.some((edge) => edge.memory === focus)
   const layout = new AntVDagreLayout({
     rankdir: 'LR',
-    ranksep: 62,
-    nodesep: 21,
+    // Above a bottom sheet the limiting dimension is height. Spend the
+    // available width on the labels, and keep neighboring rows closer.
+    ranksep: mode === 'stacked' ? 90 : compact ? 52 : isolated ? 62 : 82,
+    nodesep: mode === 'stacked' ? 9 : 22,
     nodeSize: (n) => {
       const { width, height } = boxes.get(String(n.id))!
       return [width, height]
@@ -47,6 +139,7 @@ async function arrange(scene: Scene) {
   try {
     await layout.execute({ nodes: Array.from(boxes.keys(), (id) => ({ id })), edges })
     layout.forEachNode((n) => points.set(String(n.id), [n.x, n.y]))
+    if (!focus) separateBranches(scene, points, boxes)
     return points
   } finally {
     layout.destroy()
@@ -91,9 +184,9 @@ export function layoutCache(library: Id) {
     }
   }
 
-  async function place(scene: Scene, focus?: Id) {
+  async function place(scene: Scene, focus?: Id, mode: MapLayout = 'full') {
     anchor = focus
-    const positions = await arrange(scene)
+    const positions = await arrange(scene, focus, mode)
     const [x, y] = positions.get(focus ?? '') ?? positions.values().next().value ?? [0, 0]
     for (const [id, [px, py]] of positions)
       positions.set(id, saved.get(keyFor(id)) ?? [px - x, py - y])

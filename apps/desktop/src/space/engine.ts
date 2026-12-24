@@ -6,24 +6,33 @@ import {
   DragCanvas,
   DragElement,
   HoverActivate,
-  Line,
-  Quadratic,
   ZoomCanvas,
   register,
 } from '@antv/g6/esm/exports'
-import { Path, type Group } from '@antv/g'
+import { Path, Text, type Group } from '@antv/g'
+import { FlowEdge, Relationship } from './relationship'
+import { flowHooks, drawSheen, playSheen, type Flow } from './flow'
 import {
   ArrangeDrawOrder,
   CollapseExpandCombo,
   CollapseExpandNode,
   GetEdgeActualEnds,
-  ProcessParallelEdges,
   UpdateRelatedEdge,
 } from '@antv/g6/esm/transforms'
 
 // The key and selection halo share the same centered path in Canvas and SVG.
-class MemoryNode extends BaseNode {
-  protected getKeyStyle(attributes: Required<BaseNodeStyleProps>) {
+interface PanelStyle extends BaseNodeStyleProps {
+  flow?: Flow
+  iconGlyph: string
+  iconTint: string
+  iconBox: number
+  iconInset: number
+  iconCaption: string
+  iconCaptionFill: string
+}
+
+class MemoryNode extends BaseNode<PanelStyle> {
+  protected getKeyStyle(attributes: Required<PanelStyle>) {
     const [width, height] = this.getSize(attributes)
     return {
       ...super.getKeyStyle(attributes),
@@ -31,14 +40,66 @@ class MemoryNode extends BaseNode {
     }
   }
 
-  protected drawKeyShape(attributes: Required<BaseNodeStyleProps>, container: Group) {
-    return this.upsert('key', Path, this.getKeyStyle(attributes), container)
+  protected drawKeyShape(attributes: Required<PanelStyle>, container: Group) {
+    const key = this.upsert('key', Path, this.getKeyStyle(attributes), container)
+    if (!attributes.flow && !this.getShape('sheen0')) return key
+    drawSheen(key, attributes.flow ?? false, (id, style) => {
+      this.upsert(id, Path, style, container, flowHooks)
+    })
+    return key
+  }
+
+  onCreate() {
+    playSheen((id) => this.getShape<Path>(id))
+  }
+
+  onUpdate() {
+    playSheen((id) => this.getShape<Path>(id))
+  }
+
+  protected drawIconShape(style: Required<PanelStyle>, container: Group) {
+    const [width] = this.getSize(style)
+    const { iconBox: size, iconInset: inset, iconTint: color } = style
+    const x = -width / 2 + inset
+    this.upsert(
+      'symbol',
+      Path,
+      {
+        d: style.iconGlyph,
+        fill: 'none',
+        stroke: color,
+        lineWidth: 1.8,
+        lineCap: 'round',
+        lineJoin: 'round',
+        pointerEvents: 'none',
+        transform: `translate(${x}, ${-size / 2}) scale(${size / 24})`,
+      },
+      container,
+    )
+    this.upsert(
+      'caption',
+      Text,
+      style.iconCaption
+        ? {
+            x: width / 2 - inset,
+            y: 0,
+            text: style.iconCaption,
+            fontFamily: style.labelFontFamily,
+            fontSize: 12,
+            textAlign: 'right',
+            textBaseline: 'middle',
+            fill: style.iconCaptionFill,
+            pointerEvents: 'none',
+          }
+        : false,
+      container,
+    )
   }
 }
 
 register('node', 'memory-node', MemoryNode)
-register('edge', 'line', Line)
-register('edge', 'quadratic', Quadratic)
+register('edge', 'relationship', Relationship)
+register('edge', 'quadratic', FlowEdge)
 register('behavior', 'drag-canvas', DragCanvas)
 register('behavior', 'zoom-canvas', ZoomCanvas)
 register('behavior', 'drag-element', DragElement)
@@ -48,7 +109,6 @@ register('transform', 'collapse-expand-node', CollapseExpandNode)
 register('transform', 'collapse-expand-combo', CollapseExpandCombo)
 register('transform', 'get-edge-actual-ends', GetEdgeActualEnds)
 register('transform', 'arrange-draw-order', ArrangeDrawOrder)
-register('transform', 'process-parallel-edges', ProcessParallelEdges)
 
 export {
   CanvasEvent,
@@ -57,6 +117,7 @@ export {
   GraphEvent,
   NodeEvent,
   type IDragEvent,
+  type IAnimateEvent,
   type IPointerEvent,
   type EdgeData,
   type GraphData,

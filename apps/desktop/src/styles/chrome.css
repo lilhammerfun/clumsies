@@ -30,9 +30,9 @@
 }
 
 .topbar {
-  @apply relative z-10 grid shrink-0 select-none items-center border-b;
-  height: var(--caption-height);
-  border-color: var(--frame-line);
+  @apply relative z-10 grid shrink-0 select-none items-center;
+  height: var(--topbar-height);
+  padding-top: var(--topbar-inset);
   grid-template-columns: 1fr min(48vw, calc(100% - var(--search-gutters, 436px)), 536px) 1fr;
 }
 .topbar .brand {
@@ -52,13 +52,13 @@
 .workspace-actions .inspector-toggle svg { @apply size-5; }
 .account-menu { @apply relative; }
 .account-menu .account-trigger {
-  @apply relative size-8 p-0;
+  @apply relative size-8 bg-muted p-0;
+}
+.account-menu .account-trigger:is(:hover, [aria-expanded=true]) {
+  @apply bg-accent;
 }
 .account-avatar {
-  @apply grid size-[22px] shrink-0 place-items-center rounded-full font-semibold leading-none;
-  background: var(--control);
-  color: var(--muted);
-  font-size: var(--text-detail);
+  @apply grid size-full shrink-0 place-items-center text-sm leading-none;
   font-weight: 650;
 }
 .account-alert {
@@ -76,7 +76,7 @@
   @apply mb-1 flex items-center gap-3 px-2.5 pb-3;
 }
 .account-identity .account-avatar {
-  @apply size-8 text-sm;
+  @apply size-8 rounded-control bg-accent text-muted-foreground;
 }
 @media (max-width: 750px) {
   .topbar {
@@ -87,4 +87,20 @@
     font-size: 0;
     gap: 0;
   }
+}
+
+
+/* Keep stepping through a node's memories within reach of the canvas. */
+.memory-pager {
+  @apply absolute flex items-center gap-1 py-1 text-xs tabular-nums text-muted-foreground;
+  left: var(--space-inset);
+  bottom: var(--space-inset);
+}
+.memory-pager span { @apply min-w-8 text-center; }
+.memory-pager button { @apply size-7; }
+.memory-pager button svg.tabler-icon { @apply size-4; }
+.memory-pager:has(~ .graph-pages) { left: 50%; transform: translateX(-50%); }
+.graph-host:focus-visible {
+  outline-offset: -3px;
+  outline-color: color-mix(in srgb, var(--focus) 70%, transparent);
 }

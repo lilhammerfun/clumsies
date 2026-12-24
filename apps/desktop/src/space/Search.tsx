@@ -30,41 +30,52 @@ import { Failure, Loading } from '../shared/controls'
 import { titleKey } from '../shared/format'
 import { fromEntity, fromItem, kindLabel, type Focus } from './model'
 import { NodeType } from '../shared/NodeType'
-import type { Collection, GraphMatches } from '../data/contracts'
+import type { Collection, GraphMatches, Subject } from '../data/contracts'
 
 const filters = {
   search: '全部',
   about_me: '关于我',
-  facts: '事实',
-  instructions: '偏好与要求',
-  experiences: '对话',
+  experiences: '来源对话',
   explicit: '明确记录',
   inferred: '推断与归纳',
   pending: '待确认',
   revoked: '已撤销',
 } satisfies Partial<Record<Collection, string>>
-type Filter = keyof typeof filters
-const filterGroups = [
-  { label: '搜索范围', keys: ['search', 'about_me'] },
-  { label: '内容类型', keys: ['facts', 'instructions', 'experiences'] },
-  { label: '形成方式', keys: ['explicit', 'inferred'] },
-  { label: '记忆状态', keys: ['pending', 'revoked'] },
-] satisfies { label: string; keys: Filter[] }[]
+type ObjectScope = Pick<Subject, 'id' | 'name'>
+type Filter = keyof typeof filters | ObjectScope
+function filterName(key: Filter) {
+  return typeof key === 'string' ? filters[key] : '关于 ' + key.name
+}
+function filterKey(key: Filter) {
+  return typeof key === 'string' ? key : 'entity:' + key.id
+}
 
 export interface SearchHandle {
-  browse: (filter: Filter) => void
+  browse: (filter: keyof typeof filters) => void
 }
 
 interface Props {
   ref?: Ref<SearchHandle>
+  subject?: ObjectScope
   input: RefObject<HTMLInputElement | null>
   select: (item: Focus) => void
   clear: () => void
 }
 
-function options(pages: GraphMatches[] | undefined, filter: Filter) {
+function options(pages: GraphMatches[] | undefined, filter: Filter, term: string) {
   if (!pages) return []
   const docs = pages.flatMap((page) => page.results.items)
+  // The entity endpoint pages by ID. Narrow those pages by text without
+  // mixing in similarly named entities from the global search.
+  if (typeof filter === 'object') {
+    const query = term.toLowerCase()
+    return docs
+      .filter(
+        (item) =>
+          !query || [item.title, item.description].some((s) => s.toLowerCase().includes(query)),
+      )
+      .map((item) => fromItem({ ...item, title: item.description || item.title }))
+  }
   const titles = new Set(docs.filter((i) => i.kind === 'knowledge').map((i) => titleKey(i.title)))
   // A conversation and the statement extracted from it often have the same title.
   // Keep the source available through the statement and the conversation filter.
@@ -79,19 +90,25 @@ function options(pages: GraphMatches[] | undefined, filter: Filter) {
   })
 }
 
-export function Search({ ref, input, select, clear }: Props) {
+export function Search({ ref, subject, input, select, clear }: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const [list, setList] = useState<HTMLDivElement | null>(null)
   const [text, setText] = useState('')
   const [term, setTerm] = useState('')
   const [filter, setFilter] = useState<Filter>('search')
+  const scope = subject ?? (typeof filter === 'object' ? filter : undefined)
+  const filterGroups: { label: string; keys: Filter[] }[] = [
+    { label: '搜索范围', keys: ['search', 'about_me', ...(scope ? [scope] : []), 'experiences'] },
+    { label: '形成方式', keys: ['explicit', 'inferred'] },
+    { label: '记忆状态', keys: ['pending', 'revoked'] },
+  ]
   const [open, setOpen] = useState(false)
   const [composing, setComposing] = useState(false)
   const waiting = term !== text.trim() || composing
   const result = useGraphSearch(term, filter, open && !waiting)
   const items = useMemo(
-    () => (waiting ? [] : options(result.data?.pages, filter)),
-    [result.data, filter, waiting],
+    () => (waiting ? [] : options(result.data?.pages, filter, term)),
+    [result.data, filter, term, waiting],
   )
   useEffect(() => {
     if (composing) return
@@ -188,7 +205,7 @@ export function Search({ ref, input, select, clear }: Props) {
           }}
         />
         <ComboboxContent anchor={anchor} className="matches">
-          {waiting || result.isPending ? (
+          {waiting || result.isPending || (!items.length && hasNextPage && !isError) ? (
             <Loading>搜索中…</Loading>
           ) : result.isError ? (
             <Failure error={result.error} retry={() => void result.refetch()} />
@@ -252,12 +269,12 @@ export function Search({ ref, input, select, clear }: Props) {
               size={filter === 'search' ? 'icon-sm' : 'sm'}
               aria-label="筛选记忆"
               title="筛选记忆"
-              className={filter === 'search' ? '' : 'text-highlight'}
+              className={filter === 'search' ? '' : 'max-w-[45%] text-highlight'}
             />
           }
         >
           <IconFilter />
-          {filter !== 'search' && filters[filter]}
+          {filter !== 'search' && <span className="truncate">{filterName(filter)}</span>}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" sideOffset={12} className="w-44">
           {filterGroups.map(({ label, keys }) => (
@@ -265,9 +282,13 @@ export function Search({ ref, input, select, clear }: Props) {
               <DropdownMenuLabel className="filter-label">{label}</DropdownMenuLabel>
               {keys.map((key) => (
                 <DropdownMenuItem
-                  key={key}
-                  aria-current={key === filter ? 'true' : undefined}
+                  key={filterKey(key)}
+                  aria-current={filterKey(key) === filterKey(filter) ? 'true' : undefined}
                   onClick={() => {
+                    if (typeof key === 'object') {
+                      setText('')
+                      setTerm('')
+                    }
                     setFilter(key)
                     requestAnimationFrame(() => {
                       input.current?.focus()
@@ -275,8 +296,12 @@ export function Search({ ref, input, select, clear }: Props) {
                     })
                   }}
                 >
-                  <span className="flex-1">{filters[key]}</span>
-                  {key === filter && <IconCheck className="text-highlight" aria-hidden />}
+                  <span className="flex-1 truncate" title={filterName(key)}>
+                    {filterName(key)}
+                  </span>
+                  {filterKey(key) === filterKey(filter) && (
+                    <IconCheck className="text-highlight" aria-hidden />
+                  )}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuGroup>

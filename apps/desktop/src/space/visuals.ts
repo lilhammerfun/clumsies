@@ -1,126 +1,261 @@
 import type { Graph, GraphData, GraphOptions } from './engine'
 import { getSvgPath } from 'figma-squircle'
 import { relationName } from '../shared/knowledge'
-import { nodeBox } from './layout'
-import { edgeId, type Scene } from './model'
+import { nodeBox, parallelGap } from './layout'
+import type { GraphTarget } from '../data/contracts'
+import { edgeId, focusElements, type Scene } from './model'
+import { networkGlyph, nodeSymbol } from './symbols'
 
 export function palette() {
   const sheet = getComputedStyle(document.documentElement)
   const color = (key: string) => sheet.getPropertyValue('--' + key).trim()
+  const dark = document.documentElement.dataset.theme === 'dark'
   return {
     paper: color('foreground'),
-    surface: color('panel'),
+    canvas: color('canvas'),
+    surface: color(dark ? 'panel' : 'surface'),
     selected: color('selected'),
-    span: parseFloat(color('span-item')) || 12,
+    nodeSpan: parseFloat(color('span-popup')) || 16,
     smoothing: parseFloat(color('corner-smoothing')) || 0.35,
-    ink: color('background'),
     soft: color('muted-foreground'),
-    line: color('input'),
+    line: color('divider'),
+    wire: color('control-edge'),
+    shadow: color('popover-shadow'),
     accent: color('highlight'),
-    focus: color('ring'),
+    brand: color('brand'),
+    flow: {
+      cyan: color('flow-cyan'),
+      violet: color('flow-violet'),
+      blue: color('flow-blue'),
+      crest: color('flow-crest'),
+    },
+    icons: {
+      accent: color('accent-ink'),
+      muted: color('muted'),
+      cyan: color('data-cyan'),
+      violet: color('data-violet'),
+      amber: color('data-amber'),
+      blue: color('data-blue'),
+      green: color('data-green'),
+    },
     font: sheet.fontFamily,
   }
 }
 type Palette = ReturnType<typeof palette>
-export function paint(p: Palette): Pick<GraphOptions, 'node' | 'edge'> {
+export function paint(p: Palette, animate = true): Pick<GraphOptions, 'node' | 'edge'> {
+  const { cyan, violet, blue } = p.flow
+  const prism = `linear-gradient(26deg, ${violet} 0%, ${blue} 56%, ${cyan} 79%, ${blue} 100%)`
+  const link = `linear-gradient(12deg, ${violet} 0%, ${blue} 68%, ${cyan} 100%)`
+  const pulse = { flow: animate && p.flow }
   const highlight = {
     label: true,
     opacity: 1,
-    stroke: p.accent,
-    lineWidth: 1.5,
-    labelFill: p.accent,
+    strokeOpacity: 1,
+    labelFillOpacity: 1,
+    endArrowFillOpacity: 1,
+    stroke: link,
+    labelFill: p.paper,
+    labelBackgroundFill: p.surface,
+    labelBackgroundStroke: violet,
+    labelBackgroundStrokeOpacity: 0.6,
     endArrow: true,
-    endArrowFill: p.accent,
+    endArrowFill: cyan,
+    endArrowStroke: cyan,
   }
+  const verb = {
+    ...highlight,
+    labelFill: p.canvas,
+    labelFontWeight: 650,
+    labelPadding: [5, 11],
+    labelBackgroundFill: p.brand,
+    labelBackgroundStrokeOpacity: 0,
+    labelBackgroundRadius: 10,
+    lineWidth: 2.4,
+  }
+  const slide = { duration: 240, easing: 'ease-out' }
   return {
     node: {
       type: 'memory-node',
+      animation: { translate: [{ fields: ['x', 'y'], ...slide }] },
       style: {
         cursor: 'pointer',
         opacity: 1,
         fill: p.surface,
         stroke: p.line,
-        lineWidth: 1.25,
+        flow: false,
+        strokeOpacity: 1,
+        lineWidth: 1,
+        shadowBlur: 12,
+        shadowOffsetY: 3,
+        shadowColor: p.shadow,
         halo: false,
-        labelFontWeight: 400,
+        labelFontWeight: 550,
         labelFontFamily: p.font,
         labelFill: p.paper,
         labelPlacement: 'center',
         labelWordWrap: true,
-        labelMaxLines: 2,
       },
       state: {
-        dimmed: { opacity: 0.32 },
-        adjacent: { stroke: p.soft },
-        hot: { stroke: p.accent },
-        selected: {
-          fill: p.selected,
-          stroke: p.focus,
-          labelFill: p.accent,
+        dimmed: { labelFill: p.soft, shadowBlur: 0 },
+        adjacent: { stroke: p.wire, strokeOpacity: 0.65, lineWidth: 1.3 },
+        endpoint: { stroke: p.wire, strokeOpacity: 0.7 },
+        statement: { fill: p.selected, stroke: p.brand, lineWidth: 1.6 },
+        expand: {
+          iconGlyph: networkGlyph,
+          iconTint: p.brand,
+          stroke: p.brand,
+          strokeOpacity: 1,
           lineWidth: 1.5,
-          halo: true,
-          haloStroke: p.focus,
-          haloStrokeOpacity: 0.16,
-          haloLineWidth: 5,
+        },
+        reviewing: { stroke: p.brand, strokeOpacity: 0.75, lineWidth: 1.4 },
+        hot: { stroke: p.brand, strokeOpacity: 1, lineWidth: 1.5, opacity: 1 },
+        pulse,
+        selected: {
+          fill: p.surface,
+          stroke: prism,
+          labelFill: p.paper,
+          lineWidth: 1.9,
+          shadowColor: blue + '44',
+          shadowOffsetY: 0,
+          shadowBlur: 10,
           labelFontWeight: 600,
         },
       },
     },
     edge: {
+      type: 'relationship',
+      animation: { translate: [{ fields: ['sourceNode', 'targetNode'], ...slide }] },
       style: {
         cursor: 'pointer',
         opacity: 1,
-        stroke: p.soft,
+        stroke: p.wire,
+        flow: false,
+        strokeOpacity: 1,
+        labelFillOpacity: 1,
+        endArrowFillOpacity: 1,
+        halo: false,
+        lineCap: 'round',
         endArrow: true,
-        endArrowFill: p.soft,
+        endArrowFill: p.wire,
+        endArrowType: 'triangle',
+        endArrowLineWidth: 0,
         labelOffsetX: 0,
+        // A sweep is mounted after the label when changing selection.
+        labelZIndex: 2,
         labelAutoRotate: false,
         labelFill: p.soft,
         labelFontFamily: p.font,
+        labelFontWeight: 450,
         labelBackground: true,
-        labelBackgroundFill: p.ink,
-        labelBackgroundRadius: 3,
-        labelPadding: [2, 6],
+        labelBackgroundOpacity: 1,
+        labelBackgroundFill: p.surface,
+        labelBackgroundStroke: p.line,
+        labelBackgroundStrokeOpacity: 1,
+        labelBackgroundLineWidth: 1,
+        labelBackgroundRadius: 7,
+        labelPadding: [4, 8],
       },
       state: {
-        dimmed: { opacity: 0.25 },
-        adjacent: highlight,
-        hot: { ...highlight, lineWidth: 2.25 },
-        selected: {
-          ...highlight,
-          stroke: p.focus,
-          lineWidth: 2.25,
-          labelFill: p.focus,
-          endArrowFill: p.focus,
+        // Keep the backplate opaque so the wire never crosses the verb.
+        dimmed: { strokeOpacity: 0.35, labelFillOpacity: 0.8, endArrowFillOpacity: 0.4 },
+        adjacent: { label: true, endArrow: true, lineWidth: 1.7, labelFill: p.paper },
+        hot: {
+          label: true,
+          stroke: p.brand,
+          lineWidth: 1.9,
+          labelBackgroundFill: p.selected,
+          labelBackgroundStroke: p.brand,
+          labelFill: p.accent,
+          endArrowFill: p.brand,
         },
+        pulse,
+        isolated: verb,
+        selected: { ...highlight, lineWidth: 2.1 },
       },
     },
   }
 }
 
-type Bounds = Pick<ReturnType<Graph['getElementRenderBounds']>, 'center' | 'halfExtents'>
+// An explicit gesture can illuminate one element. Automatic review, compound
+// statements and historical negatives keep their static emphasis.
+export function pulseTarget(scene: Scene, target: GraphTarget, states: Record<string, string[]>) {
+  if (target.kind === 'entity')
+    return states[target.id]?.includes('selected') ? target.id : undefined
+  const links = scene.edges.filter((edge) => edge.memory === target.id)
+  if (links.length !== 1 || links[0].predicate === 'stopped_using') return
+  const id = edgeId(links[0])
+  if (states[id]?.some((state) => state === 'isolated' || state === 'selected')) return id
+}
 
-// G6 centers on the selection. Keep the most distant neighbor on each axis in
-// view, but don't shrink the whole graph for a single node dragged far away.
-export function selectionZoom(
-  viewport: Pick<HTMLElement, 'clientWidth' | 'clientHeight'>,
-  zoom: number,
-  selected: Bounds,
-  neighbors: Bounds[],
-) {
-  const [x, y] = selected.center
-  let [rx, ry] = selected.halfExtents
-  for (const { center, halfExtents } of neighbors) {
-    rx = Math.max(rx, Math.abs(center[0] - x) + halfExtents[0])
-    ry = Math.max(ry, Math.abs(center[1] - y) + halfExtents[1])
+export function emphasis(scene: Scene, focus?: GraphTarget, reviewMemory?: string) {
+  const matches = focus && focusElements(scene, focus)
+  const primary = new Set(matches?.primary)
+  const states: Record<string, string[]> = Object.create(null)
+  const reviewing =
+    focus?.kind === 'entity' && reviewMemory
+      ? scene.edges.filter((e) => e.memory === reviewMemory)
+      : []
+  // A multi-party statement spans several edges. Highlight the whole statement
+  // only when it belongs to the focused entity on the current page.
+  const inspect = reviewing.some((e) => primary.has(e.source) || primary.has(e.target))
+  for (const id of [...scene.nodes.map((n) => n.target.id), ...scene.edges.map(edgeId)]) {
+    states[id] = !primary.size
+      ? []
+      : primary.has(id)
+        ? ['selected']
+        : !inspect && matches?.related.has(id)
+          ? ['adjacent']
+          : ['dimmed']
   }
-  const availableX = viewport.clientWidth / 2 - 24
-  const availableY = viewport.clientHeight / 2 - 48
-  const preferred = Math.max(1, Math.min(zoom, 1.22))
-  return Math.max(
-    0.45,
-    Math.min(preferred, availableX / Math.max(rx, 1), availableY / Math.max(ry, 1)),
+  if (inspect) {
+    for (const edge of reviewing) {
+      states[edgeId(edge)] = ['selected']
+      for (const id of [edge.source, edge.target]) {
+        if (!primary.has(id)) states[id] = ['reviewing']
+      }
+    }
+  }
+  if (focus?.kind === 'knowledge') {
+    // In a two-node neighborhood the topology can be identical in both
+    // views. Move the visual focus from the entity to the assertion itself.
+    for (const edge of scene.edges) {
+      if (edge.memory !== focus.id) continue
+      states[edgeId(edge)] = ['isolated']
+      states[edge.source] = ['endpoint']
+      states[edge.target] = ['endpoint']
+    }
+    for (const node of scene.nodes) {
+      if (primary.has(node.target.id)) states[node.target.id] = ['statement']
+    }
+  }
+  return { matches, states }
+}
+
+type Bounds = Pick<ReturnType<Graph['getElementRenderBounds']>, 'center' | 'halfExtents'>
+export const mapPadding = { top: 40, side: 20, bottom: 72 }
+
+// Frame both ends of a fact together. Centering the clicked endpoint alone
+// wastes half the space beside the inspector for a one-sided neighborhood.
+export function cameraView(
+  viewport: Pick<HTMLElement, 'clientWidth' | 'clientHeight'>,
+  nodes: { id: string; bounds: Bounds }[],
+  selection?: ReturnType<typeof focusElements>,
+) {
+  const focus = selection?.primary.length ? selection : undefined
+  const visible = focus
+    ? nodes.filter(({ id }) => focus.primary.includes(id) || focus.related.has(id))
+    : nodes
+  const span = (axis: number) =>
+    Math.max(...visible.map(({ bounds: b }) => b.center[axis] + b.halfExtents[axis])) -
+    Math.min(...visible.map(({ bounds: b }) => b.center[axis] - b.halfExtents[axis]))
+  const zoom = Math.min(
+    1.1,
+    (viewport.clientWidth - 2 * mapPadding.side) / Math.max(1, span(0)),
+    (viewport.clientHeight - mapPadding.top - mapPadding.bottom) / Math.max(1, span(1)),
   )
+  // Don't lose the selection to a distant neighbor that was dragged offscreen.
+  if (focus && zoom < 0.45) return { ids: focus.primary, zoom: 0.45 }
+  return { ids: visible.map(({ id }) => id), zoom }
 }
 
 // Group nearby zooms so trackpad gestures don't redraw every label on
@@ -134,49 +269,93 @@ export function drawing(
   positions: Map<string, [number, number]>,
   p: Palette,
   level: number,
+  compact = false,
 ): GraphData {
   // Keep labels legible near the normal zoom range, then scale the entire
   // object as a unit. Its name always stays inside the hit target.
-  const scale = 1 / Math.min(1.25, Math.max(0.5, level))
+  const scale = 1 / Math.min(1, Math.max(0.5, level))
+  // At overview scale a dense mesh of verb backplates obscures the paths.
+  // Hover and selection still reveal their labels at every zoom.
+  const showVerbs = level >= (scene.edges.length > scene.nodes.length * 1.5 ? 0.75 : 0.5)
+  const databases = new Set(
+    scene.edges.filter((e) => e.predicate === 'database_is').map((e) => e.target),
+  )
+  // G6's bundle transform also converts single links into quadratic edges.
+  // Fan out only true parallel links, preserving a separate hit target for each.
+  const pairs = new Map<string, string[]>()
+  const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort())
+  for (const edge of scene.edges) {
+    const pair = pairKey(edge.source, edge.target)
+    const ids = pairs.get(pair) ?? []
+    ids.push(edgeId(edge))
+    pairs.set(pair, ids)
+  }
   return {
     nodes: scene.nodes.map((n) => {
       const id = n.target.id
       const [x, y] = positions.get(id)!
-      const label = n.label.replace(/\s+/gu, ' ').trim()
-      const { width, height } = nodeBox(label, scale)
+      const {
+        width,
+        height,
+        label,
+        caption,
+        labelWidth,
+        lines,
+        fontSize,
+        lineHeight,
+        iconBox,
+        inset,
+        left,
+      } = nodeBox(n, scale, compact)
+      const symbol = nodeSymbol(n, databases.has(id))
+      const cornerRadius = Math.min(p.nodeSpan, width / 2, height / 2) / (1 + p.smoothing)
       return {
         id,
         style: {
           x,
           y,
           size: [width, height],
-          d: getSvgPath({
-            width,
-            height,
-            cornerRadius: Math.min(p.span * scale, height / 2, width / 2) / (1 + p.smoothing),
-            cornerSmoothing: p.smoothing,
-          }),
+          d: getSvgPath({ width, height, cornerRadius, cornerSmoothing: p.smoothing }),
           label: true,
+          iconGlyph: symbol.path,
+          iconTint: p.icons[symbol.tone],
+          iconBox,
+          iconInset: inset,
+          iconCaption: caption,
+          iconCaptionFill: p.soft,
+          labelTextAlign: 'left',
+          labelOffsetX: left - width / 2,
+          labelOffsetY: 0,
           labelText: label,
-          labelFontSize: Math.round(16 * scale),
-          labelLineHeight: 20 * scale,
-          labelMaxWidth: width - 18,
+          labelFontSize: fontSize,
+          labelLineHeight: lineHeight,
+          labelMaxWidth: labelWidth,
+          labelMaxLines: lines,
           labelTextOverflow: 'ellipsis',
         },
       }
     }),
-    edges: scene.edges.map((e) => ({
-      id: edgeId(e),
-      source: e.source,
-      target: e.target,
-      style: {
-        endArrowSize: 7 * scale,
-        lineWidth: 1.25 * scale,
-        increasedLineWidthForHitTesting: 12 * scale,
-        labelText: relationName(e.predicate),
-        labelFontSize: Math.round(13 * scale),
-        label: level >= 0.5,
-      },
-    })),
+    edges: scene.edges.map((e) => {
+      const ids = pairs.get(pairKey(e.source, e.target))!
+      const id = edgeId(e)
+      const lane = ids.indexOf(id) - (ids.length - 1) / 2
+      return {
+        id,
+        type: ids.length > 1 ? 'quadratic' : 'relationship',
+        source: e.source,
+        target: e.target,
+        style: {
+          ...(ids.length > 1 && {
+            curveOffset: lane * 2 * parallelGap * (e.source < e.target ? 1 : -1),
+          }),
+          endArrowSize: 7 * Math.min(scale, 1.4),
+          lineWidth: 1.4 * scale,
+          increasedLineWidthForHitTesting: 14 * scale,
+          labelText: relationName(e.predicate),
+          labelFontSize: Math.round(12 * Math.min(scale, 1.4)),
+          label: showVerbs,
+        },
+      }
+    }),
   }
 }

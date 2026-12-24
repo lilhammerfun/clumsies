@@ -1,8 +1,18 @@
-.workspace { @apply flex h-full flex-col; }
-.search-box {
-  @apply flex min-w-0 items-center gap-2 rounded-control border border-transparent bg-accent pl-2.5 pr-1 text-muted-foreground transition-colors;
-  height:var(--control-height);
+.workspace {
+  @apply flex h-full flex-col;
+  background-color: var(--canvas);
+  --topbar-inset: clamp(12px, 2vh, 20px);
+  --topbar-height: calc(var(--topbar-inset) + var(--caption-height));
 }
+.search-box, .map-controls, .graph-pages {
+  @apply flex items-center border bg-transparent text-muted-foreground;
+  box-shadow: 0 4px 12px -5px var(--popover-shadow);
+}
+.search-box {
+  @apply min-w-0 gap-2 rounded-control pl-2.5 pr-1 transition-colors;
+  height: var(--control-height);
+}
+.search-box:hover { border-color: var(--input); }
 .search-box:focus-within { border-color:var(--focus); }
 .search-box input {
   @apply h-full min-w-0 flex-1 bg-transparent px-0.5 text-[13px] text-foreground placeholder:text-muted-foreground;
@@ -32,13 +42,58 @@
 .map { @apply relative min-w-0 flex-1; }
 .map > .loading { @apply h-full; }
 /* G6 sets relative positioning inline when it mounts its canvas layers. */
-.graph-host { @apply !absolute inset-0 select-none; width:100% !important; height:100% !important; -webkit-user-select:none; touch-action:none; }
-.graph-host canvas { display:block; }
-.map-controls {
-  @apply absolute flex items-center rounded-popup border bg-background p-0.5;
-  bottom:var(--space-inset);
-  right:var(--space-inset);
+.graph-host { @apply !absolute inset-0 isolate select-none; width:100% !important; height:100% !important; -webkit-user-select:none; touch-action:none; }
+/* Extend only the backdrop under the title bar. The grid origin and pointer
+   coordinates stay relative to the graph below the window drag region. */
+.graph-host::before, .graph-host::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
 }
+/* Keep the diffuse light fixed while the star field moves with the graph. */
+.graph-host::after {
+  z-index: -2;
+  background:
+    radial-gradient(ellipse 35% 32% at 9% 32%, #f366ce60, transparent),
+    radial-gradient(ellipse 44% 41% at 28% 42%, #9053f0, transparent),
+    radial-gradient(ellipse 36% 28% at 52% 56%, #736affb0, transparent),
+    radial-gradient(ellipse 46% 39% at 71% 73%, #20c5d9cb, transparent),
+    radial-gradient(ellipse 27% 30% at 94% 89%, #54e7af63, transparent);
+  opacity: 0.045;
+}
+:root[data-theme=dark] .graph-host::after { opacity: 0.08; }
+.graph-host::before {
+  z-index: -1;
+  padding-top: var(--topbar-height);
+  background-origin: content-box;
+  --step: var(--graph-gap, 22px);
+  --grid: radial-gradient(circle, color-mix(in srgb, var(--muted) 14%, transparent) 0.8px, transparent 1px);
+  background-image: var(--grid);
+  background-size: var(--step) var(--step);
+  background-position: var(--graph-origin, center);
+}
+:root[data-theme=dark] .graph-host::before {
+  /* Use different tile periods so brighter points don't form a second grid. */
+  background-image:
+    radial-gradient(circle at 37% 59%, #f6eeff75 0.65px, #c6a5ff3b 1.2px, transparent 3px),
+    radial-gradient(circle at 72% 23%, #e0fdff64 0.7px, #94eaff26 1.15px, transparent 2.5px),
+    radial-gradient(circle at 29% 18%, #f1edff8c 0.7px, transparent 1.25px),
+    radial-gradient(circle at 61% 73%, #b7e0ff6b 0.75px, transparent 1.2px),
+    var(--grid);
+  background-size:
+    calc(31 * var(--step)) calc(19 * var(--step)),
+    calc(23 * var(--step)) calc(17 * var(--step)),
+    calc(17 * var(--step)) calc(13 * var(--step)),
+    calc(11 * var(--step)) calc(7 * var(--step)),
+    var(--step) var(--step);
+}
+.graph-host canvas { display:block; }
+.map-controls, .graph-pages {
+  @apply absolute rounded-popup p-0.5;
+  bottom:var(--space-inset);
+}
+.map-controls { right:var(--space-inset); }
 .map-controls button:nth-child(2) { margin-right:6px; }
 .map-controls button:last-child { @apply ml-1.5; }
 .map-controls::before {
@@ -50,8 +105,7 @@
   background:var(--border);
 }
 .graph-pages {
-  @apply absolute flex items-center gap-1 rounded-popup border bg-background p-0.5 text-xs tabular-nums text-muted-foreground;
-  bottom:var(--space-inset);
+  @apply gap-1 text-xs tabular-nums;
   left:var(--space-inset);
 }
 .graph-error { @apply absolute left-1/2 top-5 w-max max-w-[90%] -translate-x-1/2 rounded-control border bg-background px-4; }
