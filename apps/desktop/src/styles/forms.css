@@ -39,6 +39,25 @@
 .setup-card footer { @apply flex flex-wrap items-center justify-end gap-1 border-t pt-3; }
 .setup-card footer button:first-child:not(:only-child) { @apply mr-auto; }
 .setup-wait, .extraction-state { @apply border-t py-3; }
+@media (prefers-reduced-motion: no-preference) {
+  .extraction-pending {
+    display: block;
+    position: relative;
+    overflow: hidden;
+  }
+  .extraction-pending::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--flow-violet), var(--flow-cyan), transparent);
+    transform: translateX(-100%);
+    animation: extraction-sweep 2.6s 1s infinite ease-in-out;
+  }
+  @keyframes extraction-sweep {
+    80%, 100% { transform: translateX(100%); }
+  }
+}
 .panel .extraction-state { @apply mt-2 px-2; }
 .model-form { @apply mt-4; }
 .model-form small, .model-permission small, .model-endpoint small { @apply block text-[13px] leading-5 text-muted-foreground; }

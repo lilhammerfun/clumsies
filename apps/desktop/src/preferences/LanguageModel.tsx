@@ -16,7 +16,9 @@ export function ExtractionProgress() {
   if (!info?.connected || !(info.pending || info.failed)) return null
   return (
     <div className="extraction-state" role="status">
-      {info.pending > 0 && <span>正在提取知识，还剩 {info.pending} 条消息</span>}
+      {info.pending > 0 && (
+        <span className="extraction-pending">正在提取知识，还剩 {info.pending} 条消息</span>
+      )}
       {info.failed > 0 && (
         <div className="row">
           <span>{info.failed} 条消息提取失败</span>
