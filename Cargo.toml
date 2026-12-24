@@ -23,3 +23,23 @@ debug = 0
 [profile.dev.package."hawdb-storage"]
 opt-level = 1
 debug = 0
+
+# Cold historical lookups also run query planning, decoding and evidence
+# checks within the first pass. Keep the same deadline on development builds.
+[profile.dev.package."hawdb-core"]
+opt-level = 1
+debug = 0
+
+[profile.dev.package."hawdb-sql"]
+opt-level = 1
+debug = 0
+
+[profile.dev.package."hawdb-relational"]
+opt-level = 1
+debug = 0
+
+[profile.dev.package."clumsies-memory"]
+opt-level = 1
+
+[profile.dev.package."clumsiesd"]
+opt-level = 1
