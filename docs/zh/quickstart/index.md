@@ -4,7 +4,7 @@
 
 ## 安装桌面端
 
-到[官网下载 0.21.3 预览版](https://clumsies.ai/?lang=zh#downloads)，按操作系统与处理器选择安装包。可用同页的 [SHA-256 文件](https://clumsies.ai/downloads/0.21.3/SHA256SUMS)核对下载内容。
+到[官网下载 0.21.4 预览版](https://clumsies.ai/?lang=zh#downloads)，按操作系统与处理器选择安装包。可用同页的 [SHA-256 文件](https://clumsies.ai/downloads/0.21.4/SHA256SUMS)核对下载内容。
 
 | 系统 | 安装方式 |
 | --- | --- |
