@@ -16,19 +16,12 @@
     filter: drop-shadow(0 8px 12px var(--popover-shadow));
   }
   [data-slot='dialog-content'], .inspector { box-shadow: none; }
-  .node-marker {
-    background: var(--input);
-    border-radius: var(--radius-detail);
-  }
-  .node-marker::before {
-    border: 1px solid var(--popover);
-    box-sizing: content-box;
-  }
   :is(
     [data-slot='combobox-content'],
     [data-slot='select-content'],
     [data-slot='dropdown-menu-content'],
     [data-slot='dialog-content'],
+    .search-box,
     .inspector,
     .map-controls,
     .graph-pages,
@@ -53,9 +46,8 @@
   :is(button[data-variant='destructive'], [aria-invalid='true']) {
     border-image: var(--curve-destructive);
   }
-  .search-box:focus-within {
-    border-image: var(--curve-ring);
-  }
+  .search-box:hover { border-image: var(--curve-input); }
+  .search-box:focus-within { border-image: var(--curve-ring); }
   :is(button.rounded-control, .ui-item):focus-visible {
     border-image: var(--curve-ring);
   }

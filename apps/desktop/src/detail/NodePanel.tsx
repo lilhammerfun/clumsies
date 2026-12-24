@@ -1,87 +1,20 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Icon } from '@tabler/icons-react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { GraphPoint } from '../data/contracts'
 import type { Attribute } from './presentation'
 import { Button } from '@/components/ui/button'
 import { NodeType } from '../shared/NodeType'
+import { nodeType } from '../space/model'
 
-export function NodePanel({
-  toolbar,
-  summary,
-  title,
-  context,
-  children,
-}: {
-  toolbar?: ReactNode
-  summary?: ReactNode
-  title?: string
-  context?: ReactNode
-  children: ReactNode
-}) {
+export function CurrentNode({ point }: { point: GraphPoint }) {
   return (
-    <>
-      {toolbar}
-      <div className="detail">
-        {summary}
-        {title && (
-          <NodeText key={title} text={title} as="h2">
-            {context}
-          </NodeText>
-        )}
-        <div className="detail-items">{children}</div>
-      </div>
-    </>
-  )
-}
-
-export function CurrentNode({
-  name,
-  kind,
-  previous,
-  children,
-}: {
-  children?: ReactNode
-  name?: string
-  kind: string
-  previous: ReactNode
-}) {
-  const label = useId()
-  return (
-    <section className="current-node" aria-labelledby={label}>
-      <div className="layer-label">
-        <h2 id={label}>当前节点</h2>
-        {previous}
-      </div>
-      {name && (
-        <div className="node-identity">
-          <span aria-hidden className="node-marker" />
-          <NodeText key={name} text={name} as="strong" />
-          <NodeType label={kind} />
-        </div>
-      )}
-      {children}
+    <section className="node-identity" aria-label="当前节点">
+      <NodeText key={point.target.id} text={point.label} as="strong" />
+      <NodeType label={nodeType(point)} />
     </section>
   )
 }
 
-export function NodeHeader({
-  kind,
-  previous,
-  children,
-}: {
-  kind: string
-  previous: ReactNode
-  children?: ReactNode
-}) {
-  return (
-    <header className="sheetbar">
-      {previous}
-      <span className="node-type">{kind}</span>
-      {children}
-    </header>
-  )
-}
-
-function NodeText({
+export function NodeText({
   as: Text,
   text,
   children,
@@ -119,39 +52,6 @@ function NodeText({
       )}
       {children}
     </div>
-  )
-}
-
-export function NodeLink({
-  title,
-  kind,
-  detail,
-  icon: Icon,
-  onClick,
-}: {
-  icon?: Icon
-  title: string
-  kind?: string
-  detail?: ReactNode
-  onClick: () => void
-}) {
-  const descriptionId = useId()
-  return (
-    <Button
-      className="linked"
-      variant="item"
-      onClick={onClick}
-      title={kind ? `查看 ${title} 的详情` : title}
-      aria-label={title}
-      aria-describedby={kind || detail ? descriptionId : undefined}
-    >
-      {Icon && <Icon className="text-muted-foreground" aria-hidden />}
-      <span className="item-label">
-        <strong>{title}</strong>
-        {detail && <small id={kind ? undefined : descriptionId}>{detail}</small>}
-      </span>
-      {kind && <NodeType id={descriptionId} label={kind} />}
-    </Button>
   )
 }
 

@@ -5,7 +5,7 @@ import { ItemSummary } from '@/components/ui/disclosure'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { useId, useState, type FormEvent, useRef } from 'react'
+import { useId, useState, type FormEvent, type ReactNode, useRef } from 'react'
 import { descriptive } from '../shared/knowledge'
 import { ProjectField, readProject } from './ProjectField'
 import type { Entity, Meaning } from '../data/contracts'
@@ -30,6 +30,7 @@ function rules(text: string) {
 
 export function Edit({
   initial,
+  evidence,
   projects = [],
   save,
   close,
@@ -37,6 +38,7 @@ export function Edit({
   error,
 }: {
   initial: Meaning
+  evidence?: ReactNode
   projects?: Entity[]
   save: (m: Meaning) => void
   close: () => void
@@ -119,6 +121,7 @@ export function Edit({
         <h2>更正记忆</h2>
         <CloseButton />
       </div>
+      {evidence}
       <form onSubmit={submit} className="edit-form">
         <label className="field-label">
           记忆内容

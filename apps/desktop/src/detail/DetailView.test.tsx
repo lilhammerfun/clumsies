@@ -3,9 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Detail, Item, Knowledge, Observed } from '../data/contracts'
 import { fromItem, kindLabel } from '../space/model'
 import { DetailView } from './DetailView'
-import { relatedItems, summaryRows, usage } from './presentation'
+import { summaryRows, usage } from './presentation'
 
-const api = vi.hoisted(() => ({ useDetail: vi.fn(), useSource: vi.fn() }))
+const api = vi.hoisted(() => ({ useDetail: vi.fn(), useSource: vi.fn(), useProvided: vi.fn() }))
 vi.mock('../data/library', () => api)
 
 const project = { name: '星河', kind: 'project' }
@@ -83,14 +83,14 @@ const detail: Detail = {
   recalls: { items: [], next: null },
 }
 
-function show(page: Detail) {
+function show(page: Detail, hidden = false) {
   api.useDetail.mockReturnValue({ data: { pages: [page] } })
   const open = vi.fn()
   render(
     <DetailView
       id={page.document.id}
-      open={open}
-      previous={null}
+      source={open}
+      hidden={hidden}
       saved={vi.fn()}
       removed={vi.fn()}
     />,
@@ -119,25 +119,26 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-test('首屏只保留记忆内容和必要限制，来源和匹配词各自按需展开', () => {
+test('首屏直接核对记忆和原话，提供更正入口，匹配词按需展开', () => {
   const open = show(detail)
   const result = fromItem({ ...chat, kind: 'knowledge', predicate: 'requests', validity: 'active' })
   expect(screen.getByText(kindLabel(result))).toBeTruthy()
   expect(screen.getByRole('heading').textContent).toBe(statement)
   expect(screen.queryByText('相关对话')).toBeNull()
-  expect(screen.queryByText(/星河|执行方式|口头/)).toBeNull()
+  expect(screen.getByRole('button', { name: '更正记忆' })).toBeTruthy()
+  expect(screen.getByRole('img', { name: '生效中' })).toBeTruthy()
+  expect(screen.getByText('当时的原话')).toBeTruthy()
+  expect(screen.getByText('星河')).toBeTruthy()
+  expect(screen.queryByText(/执行方式|口头/)).toBeNull()
   click('适用条件')
   expect(screen.getAllByText(statement)).toHaveLength(1)
   expect(screen.getByText('未指定')).toBeTruthy()
   expect(screen.queryByText(/口头/)).toBeNull()
   click('匹配词与例外')
   expect(screen.getByText('口头')).toBeTruthy()
-  expect(api.useSource).not.toHaveBeenCalled()
-  click('查看原话')
   expect(api.useSource).toHaveBeenCalledWith(observation)
-  expect(screen.getByText('当时的原话')).toBeTruthy()
-  click('打开对话')
-  expect(open).toHaveBeenCalledWith('chat', 'experience')
+  fireEvent.click(screen.getByRole('button', { name: '打开对话' }))
+  expect(open).toHaveBeenCalledWith('chat')
 })
 
 test('原文删除后显示原因，仍可打开对话且不发起原文请求', () => {
@@ -148,11 +149,45 @@ test('原文删除后显示原因，仍可打开对话且不发起原文请求',
   expect(screen.getByText('原文已删除')).toBeTruthy()
   expect(screen.queryByRole('button', { name: '查看原话' })).toBeNull()
   expect(api.useSource).not.toHaveBeenCalled()
-  click('打开对话')
-  expect(open).toHaveBeenCalledWith('chat', 'experience')
+  fireEvent.click(screen.getByRole('button', { name: '打开对话' }))
+  expect(open).toHaveBeenCalledWith('chat')
 })
 
-test('对话只显示一次标题，先给出关联记忆，再按需查看摘要和原文', () => {
+test('检索内容和当前版本完全相同时不再抄一遍，内容不同则保留原文', () => {
+  const reference = { id: 'item', revision: 'v1', form: 'knowledge' as const }
+  const record = {
+    id: 'lookup',
+    at: 1024,
+    reason: 'sufficient' as const,
+    response: 'normal' as const,
+    allowance: { allowance_ms: 20, budget_ms: 30 },
+    elapsed_us: 1800,
+    offered: [reference],
+    used: [reference],
+  }
+  const content = {
+    text: statement,
+    conditions: [],
+    exceptions: [],
+    partial: false,
+    historical: false,
+  }
+  api.useProvided.mockReturnValue({ data: [{ reference, changed: false, content }] })
+  show({ ...detail, recalls: { items: [record], next: null } })
+  expect(api.useProvided).not.toHaveBeenCalled()
+  click('检索记录')
+  expect(screen.getByText('当时提供的内容与当前记忆一致')).toBeTruthy()
+  expect(screen.getAllByText(statement)).toHaveLength(1)
+  click('检索记录')
+  api.useProvided.mockReturnValue({
+    data: [{ reference, changed: false, content: { ...content, text: '当时提供的另一种表述' } }],
+  })
+  click('检索记录')
+  expect(screen.getByText('当时提供的另一种表述')).toBeTruthy()
+  expect(screen.queryByText('当时提供的内容与当前记忆一致')).toBeNull()
+})
+
+test('来源对话不带跳转，按需就地展开摘要与原文', () => {
   const item = { ...chat, id: 'fact', kind: 'knowledge' as const }
   const open = show({
     ...detail,
@@ -169,20 +204,21 @@ test('对话只显示一次标题，先给出关联记忆，再按需查看摘�
   })
   expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(statement)
   expect(screen.getAllByText(statement)).toHaveLength(1)
-  const buttons = screen.getAllByRole('button')
-  const related = screen.getByRole('button', { name: '查看这条记忆' })
+  expect(screen.queryByRole('button', { name: '查看这条记忆' })).toBeNull()
   for (const label of ['对话摘要', '查看原话']) {
     const entry = screen.getByRole('button', { name: label })
-    expect(buttons.indexOf(related)).toBeLessThan(buttons.indexOf(entry))
     expect(entry.getAttribute('aria-expanded')).toBe('false')
   }
   expect(screen.queryByText('已列出对比表')).toBeNull()
   expect(api.useSource).not.toHaveBeenCalled()
-  click('查看这条记忆')
-  expect(open).toHaveBeenCalledWith('fact', 'knowledge')
+  click('对话摘要')
+  expect(screen.getByText('已列出对比表')).toBeTruthy()
+  click('查看原话')
+  expect(screen.getByText('当时的原话')).toBeTruthy()
+  expect(open).not.toHaveBeenCalled()
 })
 
-test('记忆的使用限制直接可见，关联和原话各自展开', () => {
+test('限制与原话直接可见，面板不重复图谱上的关联或提供二级详情', () => {
   const item = { ...chat, id: 'other', title: '比较存储方案', kind: 'knowledge' as const }
   const current = { ...memory.current, meaning: { ...memory.current.meaning, only_here: true } }
   show({
@@ -191,50 +227,30 @@ test('记忆的使用限制直接可见，关联和原话各自展开', () => {
     connections: [{ item, entity: project }],
   })
   expect(screen.getByText('仅限当时的对话')).toBeTruthy()
+  expect(screen.getByText('当时的原话')).toBeTruthy()
   expect(screen.queryByText(item.title)).toBeNull()
-  click('关联记忆')
-  expect(screen.getByText('星河')).toBeTruthy()
-  expect(screen.getByRole('button', { name: item.title })).toBeTruthy()
-  expect(api.useSource).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: /关联记忆|查看记忆详情|相关对话/ })).toBeNull()
+  expect(api.useSource).toHaveBeenCalledWith(observation)
 })
 
-test('展开关联即可读到共同对象、不同的摘要、来源和状态，不请求额外详情', () => {
-  const item = {
-    ...chat,
-    id: 'other',
-    kind: 'knowledge' as const,
-    origin: 'inferred' as const,
-    title: '存储方案',
-    description: '星河使用本机数据库',
-    support: 2,
+test('选择同一条记忆时从节点切到单条，原文和更正入口只保留一份', () => {
+  api.useDetail.mockReturnValue({ data: { pages: [detail] } })
+  const props = { id: detail.document.id, source: vi.fn(), saved: vi.fn(), removed: vi.fn() }
+  const point = {
+    target: { kind: 'entity' as const, id: 'p' },
+    category: 'project',
+    label: '星河',
+    validity: null,
   }
-  const other = {
-    ...item,
-    id: 'second',
-    title: '星河已切换数据库',
-    description: '星河已切换数据库。',
-    validity: 'superseded' as const,
-    support: 1,
-  }
-  const open = show({
-    ...detail,
-    connections: [
-      { item, entity: project },
-      { item: other, entity: project },
-    ],
-  })
-  click('关联记忆')
-  expect(screen.getAllByText('星河')).toHaveLength(1)
-  expect(screen.getAllByText('根据对话推断')).toHaveLength(1)
-  expect(screen.getAllByText(/更新$/)).toHaveLength(1)
-  expect(screen.getByText(item.description)).toBeTruthy()
-  expect(screen.getByText('2 段对话支持')).toBeTruthy()
-  expect(screen.getByText('旧版本')).toBeTruthy()
-  expect(screen.queryByText(other.description)).toBeNull()
-  expect(open).not.toHaveBeenCalled()
-  expect(api.useSource).not.toHaveBeenCalled()
-  click(other.title)
-  expect(open).toHaveBeenCalledWith(other.id, 'knowledge')
+  const instance = render(<DetailView {...props} node={{ point, choose: vi.fn() }} />)
+  const evidence = screen.getByRole('blockquote')
+  const action = screen.getByRole('button', { name: '更正记忆' })
+  expect(screen.getByRole('region', { name: '当前节点' })).toBeTruthy()
+  expect(screen.getAllByText(statement)).toHaveLength(1)
+  instance.rerender(<DetailView {...props} />)
+  expect(screen.getByRole('blockquote')).toBe(evidence)
+  expect(screen.getByRole('button', { name: '更正记忆' })).toBe(action)
+  expect(screen.queryByRole('region', { name: '当前节点' })).toBeNull()
 })
 
 test('有项目来源的要求不会被标成仅限该项目，撤销或限定后隐藏缩小范围操作', () => {
@@ -258,19 +274,6 @@ test('有项目来源的要求不会被标成仅限该项目，撤销或限定�
   expect(usage({ ...memory, current: bound }).limit).toBe('仅限 星河')
 })
 
-test('关联按记录标识去重，保留同名记忆，隐藏自己和已有来源', () => {
-  const item = { ...chat, kind: 'knowledge' as const, id: 'other' }
-  const connections = [chat, item, { ...item, id: 'same-name' }, { ...item, id: 'item' }].map(
-    (item) => ({ item, entity: project }),
-  )
-  const explicit = { item, event: 'obs', relation: 'qualifies' as const }
-  const page = { ...detail, connections }
-  const next = { ...detail, related: { items: [explicit], next: null } }
-  const links = relatedItems([page, next])
-  expect(links.map((l) => l.item.id)).toEqual(['other', 'same-name'])
-  expect(links[0]).toEqual(explicit)
-})
-
 test('对话摘要略过已作为标题的目标和重复结果', () => {
   expect(
     summaryRows('选哪一个？', {
@@ -292,17 +295,109 @@ test('更正前的原话继续可查，不作为当前陈述的直接证据', ()
     document: { ...detail.document, fact: { kind: 'knowledge', data: { ...memory, current } } },
     related: { items: [{ item: chat, relation: 'qualifies', event: 'obs' }], next: null },
   })
-  click('查看原话')
   expect(screen.getByText('更正前的原话')).toBeTruthy()
   expect(screen.getByText('当时的原话')).toBeTruthy()
 })
 
-test('多条来源按需读取，尚未展开的原文不查询', () => {
+test('多条来源按需读取，仅请求正在核对的原文', () => {
   const second = { ...observation, id: 'second', availability: 'partial' as const }
   show({ ...detail, observations: { items: [observation, second], next: null } })
-  click('记忆来源')
-  expect(api.useSource).not.toHaveBeenCalled()
-  click('查看保留的片段')
+  expect(api.useSource).toHaveBeenCalledWith(observation)
+  expect(api.useSource).not.toHaveBeenCalledWith(second)
+  fireEvent.click(screen.getByRole('button', { name: '下一条来源' }))
+  expect(api.useSource).toHaveBeenLastCalledWith(second)
+  fireEvent.click(screen.getByRole('button', { name: '上一条来源' }))
+  expect(api.useSource).toHaveBeenLastCalledWith(observation)
+})
+
+test('同一对话有不同说法时优先展示矛盾的那句话，按 Unicode 码点标出证据', () => {
+  const second = { ...observation, id: 'second' }
+  const current: Knowledge['current'] = {
+    ...memory.current,
+    validity: 'needs_clarification',
+    evidence: [
+      ...memory.current.evidence,
+      {
+        ...memory.current.evidence[0],
+        observation: second.id,
+        relation: 'contradicts',
+        mentions: [{ participant: 0, start: 1, end: 6 }],
+      },
+    ],
+  }
+  api.useSource.mockReturnValue({
+    data: { pages: [{ text: '📌React 只用在桌面端', availability: 'full' }] },
+  })
+  show({
+    ...detail,
+    document: { ...detail.document, fact: { kind: 'knowledge', data: { ...memory, current } } },
+    observations: { items: [observation, second], next: null },
+  })
   expect(api.useSource).toHaveBeenCalledWith(second)
   expect(api.useSource).not.toHaveBeenCalledWith(observation)
+  expect(screen.getByRole('img', { name: '有不同说法' })).toBeTruthy()
+  expect(screen.getByText('与记忆不符')).toBeTruthy()
+  expect(screen.getByText('React', { selector: 'mark' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '上一条来源' }))
+  expect(screen.queryByText('与记忆不符')).toBeNull()
+  expect(screen.getByText('你的原话')).toBeTruthy()
+})
+
+test('长原话先定位到实际提及处，可展开完整上下文，部分保留的内容不套用原文坐标', () => {
+  const lead = '开头\n' + '无关内容。\n'.repeat(35)
+  const text = lead + 'React 只用在桌面端。'
+  const current = {
+    ...memory.current,
+    evidence: [
+      {
+        ...memory.current.evidence[0],
+        mentions: [{ participant: 0, start: lead.length, end: lead.length + 5 }],
+      },
+    ],
+  }
+  const page: Detail = {
+    ...detail,
+    document: { ...detail.document, fact: { kind: 'knowledge', data: { ...memory, current } } },
+  }
+  api.useSource.mockReturnValue({ data: { pages: [{ text, availability: 'full' }] } })
+  show(page)
+  expect(screen.getByText('React', { selector: 'mark' })).toBeTruthy()
+  expect(screen.queryByText(/开头/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '展开原文' }))
+  expect(screen.getByRole('blockquote').textContent).toBe(text)
+  cleanup()
+  api.useSource.mockReturnValue({ data: { pages: [{ text, availability: 'partial' }] } })
+  show({
+    ...page,
+    observations: { items: [{ ...observation, availability: 'partial' }], next: null },
+  })
+  fireEvent.click(screen.getByRole('button', { name: '展开原文' }))
+  expect(screen.getByRole('blockquote').textContent).toBe(text)
+  expect(screen.queryByText('React', { selector: 'mark' })).toBeNull()
+  expect(screen.getByText('只保留了部分内容。')).toBeTruthy()
+})
+
+test('收起详情时不读取原话，工具记录也需主动展开', () => {
+  show(detail, true)
+  expect(api.useSource).not.toHaveBeenCalled()
+  cleanup()
+  const event = {
+    ...observation,
+    observation: { ...observation.observation, actor: 'tool' as const },
+  }
+  show({ ...detail, observations: { items: [event], next: null } })
+  expect(api.useSource).not.toHaveBeenCalled()
+  click('查看工具记录')
+  expect(api.useSource).toHaveBeenCalledWith(event)
+})
+
+test('撤销后可恢复，不能直接更正', () => {
+  const current = { ...memory.current, validity: 'revoked' as const }
+  show({
+    ...detail,
+    document: { ...detail.document, fact: { kind: 'knowledge', data: { ...memory, current } } },
+  })
+  expect(screen.getByRole('img', { name: '已撤销' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: '恢复使用' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: '更正记忆' })).toBeNull()
 })

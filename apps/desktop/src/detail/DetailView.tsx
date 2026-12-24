@@ -7,44 +7,48 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Disclosure } from '@/components/ui/disclosure'
 import {
-  IconMessage,
   IconFileText,
-  IconHistory,
-  IconCirclesRelation,
+  IconFileCheck,
   IconDots,
   IconLock,
+  IconPencil,
+  IconRestore,
 } from '@tabler/icons-react'
-import { useState, type ReactNode } from 'react'
-import type { Detail, Id, Item } from '../data/contracts'
+import { useState } from 'react'
+import type { Detail, Id } from '../data/contracts'
 import { memoryKind } from '../shared/knowledge'
-import { Attributes, NodeHeader, NodePanel, NodeLink } from './NodePanel'
-import { usage, relatedItems, relatedGroups, type RelatedItem, summaryRows } from './presentation'
-import { MemoryContext, Rules } from './Understanding'
+import { Attributes, CurrentNode, NodeText } from './NodePanel'
+import { usage, summaryRows } from './presentation'
+import { MemoryMeta, MemoryNotes, Rules } from './Understanding'
 import { VersionHistory } from './VersionHistory'
 import { useDetail } from '../data/library'
-import { Failure, Loading } from '../shared/controls'
-import { hostName, time, titleKey } from '../shared/format'
+import { Failure, Loading, CloseButton } from '../shared/controls'
+import { hostName, time } from '../shared/format'
 import { Manage, type Action } from './Manage'
-import { Sources } from './Sources'
+import { Sources, Evidence } from './Sources'
 import { Receipts } from './Receipts'
-import { MemoryHistory } from './Memory'
-
-type Open = (id: Id, kind?: Item['kind']) => void
+import { MemoryHistory, NodeFields } from './Memory'
+import type { NodeContext } from './Inspector'
 
 export function DetailView({
   id,
-  open,
-  previous,
+  node,
+  source,
+  conversation,
+  hidden,
   removed,
   saved,
 }: {
   id: Id
-  open: Open
-  previous: ReactNode
+  node?: NodeContext
+  source?: (id: Id) => void
+  conversation?: boolean
+  hidden?: boolean
   removed: (s: string) => void
   saved: (message: string) => void
 }) {
   const query = useDetail(id)
+  const [sourceId, selectSource] = useState<Id>()
   const [editing, setEditing] = useState<{
     action: Action
     document: Detail['document']
@@ -54,10 +58,12 @@ export function DetailView({
   const pages = query.data?.pages
   const first = pages?.[0]
   const doc = first?.document
+
   if (!doc || !first || !pages || (query.isError && !query.isFetchNextPageError)) {
     return (
       <div className="detail">
-        {previous}
+        {conversation && <CloseButton />}
+        {node && <CurrentNode point={node.point} />}
         {query.isPending ? (
           <Loading />
         ) : (
@@ -66,6 +72,8 @@ export function DetailView({
       </div>
     )
   }
+  if (doc.id !== id || (node && doc.fact.kind !== 'knowledge'))
+    return <p role="alert">未找到这条记忆</p>
   const knowledge = doc.fact.kind === 'knowledge' ? doc.fact.data : null
   const experience = doc.fact.kind === 'experience' ? doc.fact.data : null
   const protectedItem = knowledge?.retention.protected ?? experience?.protected ?? false
@@ -73,22 +81,54 @@ export function DetailView({
   const revoked = knowledge?.current.validity === 'revoked'
   const summary = experience ? summaryRows(experience.goal, first.episode) : []
   const sources = pages.flatMap((p) => p.observations.items)
-  const links = pages.flatMap((p) => p.related.items)
-  const related = relatedItems(pages)
-  const connections = related.length > 0 && (
-    <Related entries={related} open={open} goal={experience?.goal} />
+  const evidence = knowledge && sources.length > 0 && !hidden && (
+    <Evidence
+      events={sources}
+      revision={knowledge.current}
+      selected={sourceId}
+      select={selectSource}
+      open={editing ? undefined : source}
+    />
   )
-  const records = pages.flatMap((p) => p.recalls.items)
   const start = (action: Action) => {
     setAssessment('')
     setEditing({ action, document: doc, projects: first.projects })
   }
+
+  const correct = knowledge && (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="correct-memory"
+      onClick={() => start(revoked ? 'resume' : 'edit')}
+    >
+      {revoked ? <IconRestore aria-hidden /> : <IconPencil aria-hidden />}
+      {revoked ? '恢复使用' : '更正记忆'}
+    </Button>
+  )
+  const manager = editing && (
+    <Manage
+      {...editing}
+      evidence={editing.document.version === doc.version ? evidence : undefined}
+      close={() => setEditing(undefined)}
+      removed={removed}
+      saved={(msg) => {
+        setEditing(undefined)
+        if (editing.action === 'capacity') setAssessment(msg)
+        else saved(msg)
+      }}
+    />
+  )
+  const noSource = knowledge && !sources.length && (
+    <p className="no-source p-2 text-[13px] text-muted-foreground">暂无可核对的来源</p>
+  )
+  const meta = knowledge && info && <MemoryMeta revision={knowledge.current} info={info} />
+  const metaInHeader = !node && knowledge && !info?.instruction
+
+  const records = pages.flatMap((p) => p.recalls.items)
   const menu = [
-    ...(knowledge && !revoked ? [{ name: '更正记忆', op: 'edit' } as const] : []),
     ...(info?.canNarrow ? [{ name: '只限这次', op: 'narrow' } as const] : []),
-    ...(knowledge
-      ? [{ name: revoked ? '恢复使用' : '撤销记忆', op: revoked ? 'resume' : 'revoke' } as const]
-      : []),
+    ...(knowledge && !revoked ? [{ name: '撤销记忆', op: 'revoke' } as const] : []),
     {
       name: protectedItem ? '取消保护' : '保护这' + (knowledge ? '条记忆' : '段对话'),
       op: 'protect',
@@ -98,174 +138,120 @@ export function DetailView({
     { name: knowledge ? '删除记忆' : '删除对话', op: 'delete' } as const,
   ]
 
-  return (
-    <NodePanel
-      title={knowledge?.current.meaning.statement ?? experience?.goal}
-      toolbar={
-        <NodeHeader
-          kind={knowledge ? memoryKind(knowledge.current.meaning.claim?.predicate) : '对话'}
-          previous={previous}
-        >
-          {protectedItem && <IconLock className="size-4 text-highlight" aria-label="已保护" />}
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="ghost" size="icon-sm" aria-label="更多操作" title="更多操作" />
-              }
-            >
-              <IconDots />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {menu.map((entry) => (
-                <DropdownMenuItem
-                  key={entry.op}
-                  variant={entry.op === 'delete' ? 'destructive' : 'default'}
-                  onClick={() => start(entry.op)}
-                >
-                  {entry.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </NodeHeader>
-      }
-      context={
-        <>
-          {knowledge && info && <MemoryContext revision={knowledge.current} info={info} />}
-          {experience && (
-            <div className="meta">
-              <span>{hostName(experience.host)}</span>
-              <time>{time(experience.started_at, true)}</time>
-              {first.episode?.mixed_projects ? (
-                <span>涉及多个项目</span>
-              ) : (
-                first.episode?.observed_in && <span>{first.episode.observed_in.name}</span>
-              )}
-            </div>
-          )}
-          {assessment && (
-            <p role="status" className="notice">
-              {assessment}
-            </p>
-          )}
-        </>
-      }
+  const last = pages.at(-1)!
+  const loadMore = (label: string) => (
+    <Button
+      variant="link"
+      className="more"
+      disabled={query.isFetchingNextPage}
+      onClick={() => void query.fetchNextPage()}
     >
-      {connections}
-      {summary.length > 0 && (
-        <Disclosure icon={IconFileText} label="对话摘要">
-          <Attributes rows={summary} />
-        </Disclosure>
-      )}
-      {sources.length > 0 && (
-        <Sources
-          events={sources}
-          links={links}
-          project={first.episode?.mixed_projects ? undefined : first.episode?.observed_in}
-          correctedAt={knowledge?.current.origin === 'corrected' ? knowledge.current.at : undefined}
-          timeShown={experience?.started_at ?? knowledge?.current.period?.valid_at}
-          openConversation={knowledge ? (id) => open(id, 'experience') : undefined}
-        />
-      )}
-      {info && <Rules info={info} />}
-      <MemoryHistory state={first.state} />
-      {!!knowledge?.history.length && <VersionHistory revisions={knowledge.history} />}
-      {records.length > 0 && (
-        <Disclosure label="检索记录" icon={IconHistory}>
-          <Receipts records={records} current={id} open={open} />
-        </Disclosure>
-      )}
-      {query.hasNextPage && (
-        <Button
-          variant="link"
-          className="more"
-          disabled={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
-        >
-          加载更多记录
-        </Button>
-      )}
-      <Failure error={query.error} />
-      {editing && (
-        <Manage
-          {...editing}
-          close={() => setEditing(undefined)}
-          removed={removed}
-          saved={(msg) => {
-            setEditing(undefined)
-            if (editing.action === 'capacity') setAssessment(msg)
-            else saved(msg)
-          }}
-        />
-      )}
-    </NodePanel>
+      {label}
+    </Button>
   )
-}
 
-function Related({ entries, open, goal }: { entries: RelatedItem[]; open: Open; goal?: string }) {
-  return (['knowledge', 'experience'] as const).map((kind) => {
-    const links = entries.filter(({ item }) => item.kind === kind)
-    if (!links.length) return null
-    const memories = kind === 'knowledge'
-    if (
-      memories &&
-      goal &&
-      links.length === 1 &&
-      titleKey(links[0].item.title) === titleKey(goal) &&
-      links[0].relation === 'supports'
-    ) {
-      return (
-        <NodeLink
-          key={kind}
-          icon={IconCirclesRelation}
-          title="查看这条记忆"
-          onClick={() => open(links[0].item.id, kind)}
-        />
-      )
-    }
-    return (
-      <Disclosure
-        key={kind}
-        icon={memories ? IconCirclesRelation : IconMessage}
-        label={memories ? '关联记忆' : '相关对话'}
-      >
-        {relatedGroups(links).map(({ key, via, rows, origin, date }) => (
-          <div className="related-group" key={key}>
-            {via && (
-              <p className="shared-subject">
-                共同提及 <strong>{via.name}</strong>
+  return (
+    <>
+      <header className="sheetbar">
+        {node ? (
+          <CurrentNode point={node.point} />
+        ) : metaInHeader ? (
+          meta
+        ) : (
+          <span className="node-type">
+            {knowledge && <IconFileCheck aria-hidden />}
+            {knowledge ? memoryKind(knowledge.current.meaning.claim?.predicate) : '来源对话'}
+          </span>
+        )}
+        {protectedItem && <IconLock className="size-4 text-highlight" aria-label="已保护" />}
+        {correct}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="icon-sm" aria-label="更多操作" title="更多操作" />
+            }
+          >
+            <IconDots />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {menu.map((entry) => (
+              <DropdownMenuItem
+                key={entry.op}
+                variant={entry.op === 'delete' ? 'destructive' : 'default'}
+                onClick={() => start(entry.op)}
+              >
+                {entry.name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {conversation && <CloseButton />}
+      </header>
+      <div className="detail">
+        <section aria-label={knowledge ? '当前记忆' : '对话内容'} className="memory-review">
+          <NodeText text={knowledge?.current.meaning.statement ?? experience?.goal ?? ''} as="h2">
+            {!metaInHeader && meta}
+            {info && <MemoryNotes info={info} />}
+            {experience && (
+              <div className="meta">
+                <span>{hostName(experience.host)}</span>
+                <time>{time(experience.started_at, true)}</time>
+                {first.episode?.mixed_projects ? (
+                  <span>涉及多个项目</span>
+                ) : (
+                  first.episode?.observed_in && <span>{first.episode.observed_in.name}</span>
+                )}
+              </div>
+            )}
+            {assessment && (
+              <p role="status" className="notice">
+                {assessment}
               </p>
             )}
-            {(origin || date) && (
-              <p className="meta">
-                {origin && <span>{origin}</span>}
-                {date && <span>{date}</span>}
-              </p>
-            )}
-            {rows.map((row) => {
-              const { item, title, summary, notes } = row
-              const hints = [...notes, !origin && row.origin, !date && row.date].filter(Boolean)
-              return (
-                <NodeLink
-                  key={item.id}
-                  title={title}
-                  detail={
-                    (!!summary || hints.length > 0) && (
-                      <>
-                        {summary && <span className="memory-excerpt">{summary}</span>}
-                        {hints.map((hint) => (
-                          <span key={String(hint)}>{hint}</span>
-                        ))}
-                      </>
-                    )
-                  }
-                  onClick={() => open(item.id, item.kind)}
-                />
-              )
-            })}
-          </div>
-        ))}
-      </Disclosure>
-    )
-  })
+          </NodeText>
+          {evidence}
+          {noSource}
+          {knowledge && last.observations.next != null && loadMore('加载更多来源')}
+        </section>
+        <div className="detail-items">
+          {records.length > 0 && (
+            <Receipts
+              records={records}
+              current={id}
+              revision={knowledge?.current}
+              hidden={hidden}
+              more={last.recalls.next != null && loadMore('加载更多检索记录')}
+            />
+          )}
+          {summary.length > 0 && (
+            <Disclosure icon={IconFileText} label="对话摘要">
+              <Attributes rows={summary} />
+            </Disclosure>
+          )}
+          {experience && sources.length > 0 && (
+            <Sources
+              events={sources}
+              project={first.episode?.mixed_projects ? undefined : first.episode?.observed_in}
+              timeShown={experience.started_at}
+            />
+          )}
+
+          {experience && last.observations.next != null && loadMore('加载更多对话记录')}
+          {info && <Rules info={info} />}
+          {!!knowledge?.history.length && <VersionHistory revisions={knowledge.history} />}
+          {node?.profile && (
+            <NodeFields fields={node.profile.fields} selected={id} open={node.choose} />
+          )}
+          <MemoryHistory
+            state={node ? node.profile?.state : first.state}
+            shownRecall={records[0]?.at}
+            entityName={node?.point.label}
+          />
+          <Failure error={query.error} />
+        </div>
+        {manager}
+      </div>
+    </>
+  )
 }

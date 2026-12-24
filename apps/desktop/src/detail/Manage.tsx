@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import type { ReactNode } from 'react'
 import type { Assessment, Detail, Meaning } from '../data/contracts'
 import { useLibrary } from '../data/library'
 import { Confirm } from '../shared/controls'
@@ -7,6 +8,7 @@ import { Edit } from './Edit'
 export type Action =
   'edit' | 'narrow' | 'resume' | 'revoke' | 'protect' | 'delete' | 'release' | 'capacity'
 interface Props {
+  evidence?: ReactNode
   action: Action
   document: Detail['document']
   projects?: Detail['projects']
@@ -40,7 +42,7 @@ function summary(result: Assessment) {
   )
 }
 
-export function Manage({ action, document: doc, projects, close, saved, removed }: Props) {
+export function Manage({ action, document: doc, projects, close, saved, removed, evidence }: Props) {
   const { api, library, refresh } = useLibrary()
   // Use the reviewed version so a concurrent edit from another device makes
   // the confirmation stale instead of silently changing the newer record.
@@ -110,6 +112,7 @@ export function Manage({ action, document: doc, projects, close, saved, removed 
   if (action === 'edit' && doc.fact.kind === 'knowledge')
     return (
       <Edit
+        evidence={evidence}
         projects={projects}
         initial={doc.fact.data.current.meaning}
         {...common}
