@@ -40,6 +40,27 @@ impl Store {
 }
 
 fn admit(path: &Path) -> Result<(Database, bool)> {
+    // The Windows profile is provisioned by the OS. Flush through it, including
+    // every Clumsies directory, without requiring write access to C:\Users.
+    // For custom roots outside the profile retain HawDB's default policy.
+    #[cfg(windows)]
+    let mut db = {
+        let directory = path
+            .parent()
+            .expect("library database has a parent")
+            .canonicalize()?;
+        let anchor = std::env::home_dir()
+            .and_then(|home| home.canonicalize().ok())
+            .filter(|home| directory.starts_with(home));
+        Database::open_with_config(
+            path,
+            hawdb::DatabaseConfig {
+                namespace_durability_anchor: anchor,
+                ..Default::default()
+            },
+        )?
+    };
+    #[cfg(not(windows))]
     let mut db = Database::open(path)?;
     let defined = db
         .query_sql("SELECT table_name FROM information_schema.tables WHERE table_name='library'")?;
