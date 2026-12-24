@@ -13,7 +13,7 @@ groups:
           or label_replace(label_replace(vector(1), "job", "loki", "__name__", ".*"), "instance", "loki:3100", "__name__", ".*")
           or label_replace(label_replace(vector(1), "job", "server", "__name__", ".*"), "instance", "server:8080", "__name__", ".*")
           or label_replace(label_replace(vector(1), "job", "alertmanager", "__name__", ".*"), "instance", "alertmanager:9093", "__name__", ".*")
-          or label_replace(label_replace(vector(1), "job", "blackbox-public", "__name__", ".*"), "instance", "https://app.clumsies.ai/api/v1/admin/health", "__name__", ".*")
+          or label_replace(label_replace(vector(1), "job", "blackbox-public", "__name__", ".*"), "instance", "https://app.clumsies.ai/health", "__name__", ".*")
           or label_replace(label_replace(vector(1), "job", "blackbox-public", "__name__", ".*"), "instance", "https://docs.clumsies.ai/", "__name__", ".*")
           or label_replace(label_replace(vector(1), "job", "blackbox-public", "__name__", ".*"), "instance", "https://clumsies.ai/", "__name__", ".*")
           or label_replace(label_replace(vector(1), "job", "blackbox-public", "__name__", ".*"), "instance", "https://www.clumsies.ai/", "__name__", ".*")

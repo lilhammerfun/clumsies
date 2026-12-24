@@ -1,51 +1,85 @@
----
-title: 快速开始
-description: 选择团队知识，让 Codex 使用并提出修改，再由人审阅发布。
-prev: false
-next:
-  text: 创建项目
-  link: /zh/quickstart/create-project
----
-# 让 Codex 使用并更新团队 Memory
+# 在隔离环境中测试安装
 
-这组教程使用组织中已有的 **部署回滚检查单**，路径为 `deployment-rollback.md`。你会把它选入 **Payments** 项目，让 Codex 在 `clumsies-demo` 中使用它，明确要求 Codex 提出改进，再由人审阅并发布。
+> [!WARNING]
+> **请勿使用当前版本。** 0.21 系列仍在重写中。请勿安装、连接日常使用的智能体、导入真实对话或用它打开旧版数据。
 
-最后回到 Codex，重新读取 Memory，确认发布的修改已经可以使用。
+开发测试请使用独立的测试账号和智能体配置。个人记忆可以在自己的设备间同步，原始对话默认只保存在本机。
 
-## 开始前
+## 安装桌面端
 
-**WIP：** 当前 App 获取方式见[获取 App](/zh/quickstart/install)，登录步骤见[连接组织](/zh/quickstart/connect)。先完成这些准备工作，再进入五步教程。
+到[官网下载 0.21.3 预览版](https://clumsies.ai/?lang=zh#downloads)，按操作系统与处理器选择安装包。可用同页的 [SHA-256 文件](https://clumsies.ai/downloads/0.21.3/SHA256SUMS)核对下载内容。
 
-你需要已登录的组织账号、名为 `clumsies-demo` 的练习仓库，以及 Codex。创建项目一篇会说明如何绑定仓库，Codex 一篇会说明托管集成如何把 Memory 提供给任务。
-
-组织中应当已有正式发布的 `deployment-rollback.md`。它是文档使用的示例，**不是产品内置内容**。如果组织中还没有合适的 Memory，先完成[第 1 步：创建项目](/zh/quickstart/create-project)，再按[创建并发布 Memory](/zh/guides/create-memory)准备内容，由有权限的人审阅发布，之后进入第 2 步。选择已有 Memory 是把它的引用加入 Project，不会复制出一份独立文档。
-
-## 每个环节由谁完成
-
-| 操作 | 所需角色 |
+| 系统 | 安装方式 |
 | --- | --- |
-| 创建 Project | 组织成员；创建者成为该项目的管理员（Project admin） |
-| 为项目选择组织 Memory | Project admin，或组织所有者（owner）/管理员（admin） |
-| 发布 Review | 组织 owner/admin |
+| macOS 12 及以上，Apple 芯片 | 打开 DMG，把 Clumsies 拖入「应用程序」。尚未提供 Intel 版 |
+| Windows x64 | 运行 EXE 安装向导。需要 WebView2 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) |
+| Debian 13，x64 或 ARM64 | 用系统软件安装器打开对应的 DEB，允许安装所需依赖 |
 
-如果需要别人发布 Review，开始最后一步前先确定审查者。在 Codex 中操作不会增加组织权限。
+macOS 预览版没有 Developer ID 签名，也未经 Apple 公证。首次打开时，系统可能会阻止启动。遇到提示时，请参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
 
-## 按顺序完成五步
+Windows 安装包未签名。请保留系统保护设置。SHA-256 校验只能确认文件与发布版本一致。
 
-| 步骤 | 要做的事 | 应确认的结果 |
-| --- | --- | --- |
-| 1. [创建项目](/zh/quickstart/create-project) | 创建 Payments，绑定 `clumsies-demo` | 仓库关联到正确的 Project |
-| 2. [选择 Memory](/zh/quickstart/select-memory) | 选入组织中已有的检查单 | 项目包含这份共享文档 |
-| 3. [让 Codex 使用它](/zh/quickstart/use-with-agent) | 开始一个需要检查单的任务 | Codex 检索并读取相关 Memory |
-| 4. [让 Codex 提出修改](/zh/quickstart/update-memory) | 明确要求修改这篇 Memory | Draft 中出现提议的修改，组织正式版本未变 |
-| 5. [审阅并发布](/zh/quickstart/review-and-publish) | 人提交 Review，授权审查者发布，再让 Codex 读取 | 共享版本已包含修改，Codex 能检索到它 |
+如果启动时提示升级个人库，请关闭旧版窗口，选择「重启并继续」。升级会更新本机索引，保留已有记忆和原文。升级后的个人库只能用新版打开。
 
-任务中的检索和读取由 Codex 完成，跟随教程不需要手写 MCP 请求。普通编码任务也不等于授权修改团队 Memory；第 4 步会明确提出这项要求。
+如果已能浏览记忆，只在「连接模型」时提示重启，选择「重启并继续」即可进入模型设置。macOS 可能会要求你确认是否允许 `clumsiesd` 从钥匙串读取 Clumsies 的登录凭据。
 
-`deployment-rollback.md` 是 Memory 路径，不需要复制到练习仓库。五步始终使用同一个 Project、仓库和 Memory。
+## 创建个人库
 
-## 完成后应当理解什么
+打开 Clumsies，任选一种方式登录。首次验证成功会创建一个空白个人库。
 
-你应能解释：选择 Memory 为什么不等于复制文档，保存 Draft 为什么不等于发布，以及发布为什么需要人的 Review 决定。想了解背后的设计，可以继续读[完整流程](/zh/flows)和[核心数据结构](/zh/data-model)。
+- **邮箱**。输入邮箱，点「发送验证码」，填入收到的六位数字并点「登录」。
+- **Google 或 GitHub**。点对应的登录按钮，在这台电脑的浏览器中授权，完成后返回 Clumsies。
 
-现在开始[创建项目](/zh/quickstart/create-project)。如果只想查某项日常操作，可以进入[任务指南](/zh/guides/)。
+以后登录请使用同一种方式。同一邮箱分别用验证码和 Google 登录会打开两个独立的个人库。
+
+## 在下一次对话中找回偏好
+
+1. 在「设置记忆空间」选择 Codex 或 Claude Code，按[接入指南](../guides/agent-runtime)允许接入。已有图谱时从头像打开「设置 → 接入与导入」。本例使用本机规则。如需提取对话中的对象和关系，点[「连接模型」](../guides/agent-runtime#model)，先测试连接，再选择是否处理已有对话。
+2. 在一个项目里新建对话，告诉智能体“以后在这个项目里比较方案，先给我表格。”回到 Clumsies，在顶部选择「筛选记忆 → 偏好与要求」，点开这条偏好。点「查看原话」，核对记录的内容。
+3. 在同一项目另开一段对话，或用另一个已接入的应用打开同一项目，问“比较一下本地备份和云备份。”选择「筛选记忆 → 对话」，选中这次提问，展开「检索记录」。这里能看到 Clumsies 提供了哪些内容。智能体是否照做，还要看它的回答。
+
+## 试一次更正
+
+在顶部搜索“对比表”，打开这条偏好，点「更多操作 → 更正记忆」，把要求改成“比较方案时先说明限制条件，再列对比表”。检查「给智能体的建议」、「适用范围」和「适用项目」，点「保存更正」。下次比较方案时，Clumsies 会提供改过的内容。你可以在「版本记录」查看旧要求，点「查看原话」核对当初的说法。要试试跨项目查找事实，见[在不同项目中使用记忆](../guides/projects)。
+
+## 在另一台电脑上使用
+
+在两台电脑上用同一种方式登录同一账号，然后在「设置 → 账号与同步」开启「同步个人记忆」。在新电脑上还要单独连接应用。[查看同步步骤](../server)
+
+## 从源码运行
+
+准备好 rustup、Bun 1.3.5、运行中的 Docker Compose v2 和 [Tauri 2 平台依赖](https://v2.tauri.app/start/prerequisites/)。在仓库根目录运行以下命令。未指定 `DATABASE_URL` 时，脚本会创建开发用 PostgreSQL。
+
+```sh
+bun install --frozen-lockfile
+bun run dev:server
+```
+
+在第二个终端进入同一目录，确认健康检查返回 `ok`，再启动桌面端。
+
+```sh
+curl -fsS http://127.0.0.1:8080/health
+bun run dev
+```
+
+默认开发数据库未配置 Resend 时，服务终端会显示 `Local development inbox` 链接。使用测试邮箱发送验证码，打开或刷新该链接读取最新邮件。开发版数据与正式账号分开。
+
+### 在命令行体验一次检索
+
+也可以在一个**尚未连接任何应用的测试账号**运行以下命令。使用 UTF-8 终端，从仓库根目录执行。`hosts` 会覆盖本机授权列表，仅为此例添加 `demo`。关闭窗口不会关闭本机服务。
+
+```sh
+echo '{"hosts":["demo"]}' | target/debug/clumsies configure
+echo '以后在这个项目里比较方案，先给我表格。' | target/debug/clumsies prompt --host demo --project 星河 --session first --event user-1
+target/debug/clumsies list instructions
+echo '比较两种存储方案' | target/debug/clumsies recall --host demo --project 星河 --session second --event lookup-1
+target/debug/clumsies sync
+```
+
+1. `list instructions` 中应有一条 `active` 记忆，适用项目为“星河”，条件为“比较方案”。
+2. `hits` 应包含对应记忆和来源。`record.allowance` 区分本次可用时间和最大预算，实际耗时见 `elapsed_us`。新建索引尚未就绪时先检查 `status`，再用新的事件编号重试。
+3. `pending` 为 0 表示本机待发送变更已处理完。跨设备接收进度另看 `pending_devices`。可用 `echo '{"hosts":[]}' | target/debug/clumsies configure` 撤销示例授权。
+
+### 停止运行
+
+关掉窗口，执行 `target/debug/clumsies stop`。在服务终端按 Ctrl+C。运行 `bun run dev:infra:down` 停止开发数据库并保留数据卷。

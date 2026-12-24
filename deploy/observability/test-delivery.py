@@ -280,7 +280,7 @@ class VerificationTests(unittest.TestCase):
       module: [https_follow]
     static_configs:
       - targets:
-          - https://app.clumsies.ai/api/v1/admin/health
+          - https://app.clumsies.ai/health
           - https://docs.clumsies.ai/
     relabel_configs:
       - source_labels: [__address__]
@@ -288,7 +288,7 @@ class VerificationTests(unittest.TestCase):
 ''')
             self.assertEqual(delivery.expected_targets(root), {
                 ('node', 'node-exporter:9100'),
-                ('blackbox-public', 'https://app.clumsies.ai/api/v1/admin/health'),
+                ('blackbox-public', 'https://app.clumsies.ai/health'),
                 ('blackbox-public', 'https://docs.clumsies.ai/'),
             })
             (root / 'prometheus/prometheus.yml').write_text('scrape_configs:\n  - job_name: node\n    file_sd_configs: []\n')

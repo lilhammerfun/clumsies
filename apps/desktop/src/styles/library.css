@@ -1,0 +1,58 @@
+.workspace { @apply flex h-full flex-col; }
+.search-box {
+  @apply flex min-w-0 items-center gap-2 rounded-control border border-transparent bg-accent pl-2.5 pr-1 text-muted-foreground transition-colors;
+  height:var(--control-height);
+}
+.search-box:focus-within { border-color:var(--focus); }
+.search-box input {
+  @apply h-full min-w-0 flex-1 bg-transparent px-0.5 text-[13px] text-foreground placeholder:text-muted-foreground;
+  outline:none;
+}
+.search-box button { height:26px; }
+.search-box kbd { @apply flex items-center text-xs font-sans; }
+.search-box kbd svg { width:13px; height:13px; }
+.search-box kbd:after { @apply ml-3 h-4 w-px bg-input; content:''; }
+.matches-list {
+  overflow:auto;
+  max-height:min(48vh,calc(10 * var(--item-height)),calc(var(--available-height) - 20px));
+  overscroll-behavior:contain;
+  overflow-anchor:none;
+}
+.matches-list small { @apply ml-auto max-w-[32%] truncate text-xs; }
+.matches .error { @apply mx-3; }
+.filter-group + .filter-group { @apply mt-1 border-t pt-1; }
+.filter-label {
+  @apply select-none py-1 text-xs font-medium text-muted-foreground;
+  padding-inline: calc(var(--item-padding-x) + 1px);
+}
+.space {
+  @apply relative flex min-h-0 flex-1 overflow-hidden;
+  --space-inset: clamp(14px, 2vw, 28px);
+}
+.map { @apply relative min-w-0 flex-1; }
+.map > .loading { @apply h-full; }
+/* G6 sets relative positioning inline when it mounts its canvas layers. */
+.graph-host { @apply !absolute inset-0 select-none; width:100% !important; height:100% !important; -webkit-user-select:none; touch-action:none; }
+.graph-host canvas { display:block; }
+.map-controls {
+  @apply absolute flex items-center rounded-popup border bg-background p-0.5;
+  bottom:var(--space-inset);
+  right:var(--space-inset);
+}
+.map-controls button:nth-child(2) { margin-right:6px; }
+.map-controls button:last-child { @apply ml-1.5; }
+.map-controls::before {
+  content:"";
+  position:absolute;
+  right:44px;
+  width:1px;
+  height:17px;
+  background:var(--border);
+}
+.graph-pages {
+  @apply absolute flex items-center gap-1 rounded-popup border bg-background p-0.5 text-xs tabular-nums text-muted-foreground;
+  bottom:var(--space-inset);
+  left:var(--space-inset);
+}
+.graph-error { @apply absolute left-1/2 top-5 w-max max-w-[90%] -translate-x-1/2 rounded-control border bg-background px-4; }
+.more { @apply mx-auto mt-4 flex; }

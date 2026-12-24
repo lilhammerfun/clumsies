@@ -1,0 +1,34 @@
+vars.d2-config: {
+  theme: "Neutral Grey"
+  pad: 22
+  title: "智能体回答前后的本机调用"
+  description: "用户提问后，Clumsies 在本机查找，回答前返回可用记忆。下一条用户消息若否定同一任务的结果，才可能扩大查找。"
+}
+shape: sequence-diagram
+user: "用户"
+agent: "智能体"
+service: "clumsiesd"
+store: "HawDB"
+*: {
+  style.font-size: 20
+  style.border-radius: 8
+  style.stroke-width: 1
+}
+service.style.fill: "#FCECF3"
+service.style.stroke: "#9A1750"
+(* -> *)[*]: {
+  style.font-size: 19
+  style.italic: false
+}
+user -> agent: "提问"
+agent -> service: "UserPromptSubmit"
+service -> store: "记录提问，检索记忆"
+store -> service: "记忆、版本与出处"
+service -> agent: "additionalContext" {style.stroke: "#9A1750"; style.stroke-width: 2}
+agent -> user: "回答"
+agent -> service: "Stop"
+service -> store: "记录本次回答"
+user -> agent: "否定上次回答"
+agent -> service: "UserPromptSubmit"
+service -> store: "关联回答，扩大检索" {style.stroke: "#9A1750"; style.stroke-width: 2}
+service -> agent: "additionalContext" {style.stroke: "#9A1750"; style.stroke-width: 2}

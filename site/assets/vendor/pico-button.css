@@ -1,0 +1,183 @@
+/*! Pico CSS 2.1.1 | pico.conditional.pink.css, Button, extended to a.start links | MIT
+MIT License
+
+Copyright (c) 2019-2024 Pico
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+.pico a:is([role=button], a.start) {
+  display: inline-block;
+}
+
+/**
+ * Button
+ */
+.pico button {
+  margin: 0;
+  overflow: visible;
+  font-family: inherit;
+  text-transform: none;
+}
+
+.pico button,
+.pico [type=submit],
+.pico [type=reset],
+.pico [type=button] {
+  -webkit-appearance: button;
+}
+
+.pico button,
+.pico [type=submit],
+.pico [type=reset],
+.pico [type=button],
+.pico [type=file]::file-selector-button,
+.pico :is([role=button], a.start) {
+  --pico-background-color: var(--pico-primary-background);
+  --pico-border-color: var(--pico-primary-border);
+  --pico-color: var(--pico-primary-inverse);
+  --pico-box-shadow: var(--pico-button-box-shadow, 0 0 0 rgba(0, 0, 0, 0));
+  padding: var(--pico-form-element-spacing-vertical) var(--pico-form-element-spacing-horizontal);
+  border: var(--pico-border-width) solid var(--pico-border-color);
+  border-radius: var(--pico-border-radius);
+  outline: none;
+  background-color: var(--pico-background-color);
+  box-shadow: var(--pico-box-shadow);
+  color: var(--pico-color);
+  font-weight: var(--pico-font-weight);
+  font-size: 1rem;
+  line-height: var(--pico-line-height);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+  transition: background-color var(--pico-transition), border-color var(--pico-transition), color var(--pico-transition), box-shadow var(--pico-transition);
+}
+.pico button:is([aria-current]:not([aria-current=false])), .pico button:is(:hover, :active, :focus),
+.pico [type=submit]:is([aria-current]:not([aria-current=false])),
+.pico [type=submit]:is(:hover, :active, :focus),
+.pico [type=reset]:is([aria-current]:not([aria-current=false])),
+.pico [type=reset]:is(:hover, :active, :focus),
+.pico [type=button]:is([aria-current]:not([aria-current=false])),
+.pico [type=button]:is(:hover, :active, :focus),
+.pico [type=file]::file-selector-button:is([aria-current]:not([aria-current=false])),
+.pico [type=file]::file-selector-button:is(:hover, :active, :focus),
+.pico :is([role=button], a.start):is([aria-current]:not([aria-current=false])),
+.pico :is([role=button], a.start):is(:hover, :active, :focus) {
+  --pico-background-color: var(--pico-primary-hover-background);
+  --pico-border-color: var(--pico-primary-hover-border);
+  --pico-box-shadow: var(--pico-button-hover-box-shadow, 0 0 0 rgba(0, 0, 0, 0));
+  --pico-color: var(--pico-primary-inverse);
+}
+.pico button:focus, .pico button:is([aria-current]:not([aria-current=false])):focus,
+.pico [type=submit]:focus,
+.pico [type=submit]:is([aria-current]:not([aria-current=false])):focus,
+.pico [type=reset]:focus,
+.pico [type=reset]:is([aria-current]:not([aria-current=false])):focus,
+.pico [type=button]:focus,
+.pico [type=button]:is([aria-current]:not([aria-current=false])):focus,
+.pico [type=file]::file-selector-button:focus,
+.pico [type=file]::file-selector-button:is([aria-current]:not([aria-current=false])):focus,
+.pico :is([role=button], a.start):focus,
+.pico :is([role=button], a.start):is([aria-current]:not([aria-current=false])):focus {
+  --pico-box-shadow: var(--pico-button-hover-box-shadow, 0 0 0 rgba(0, 0, 0, 0)), 0 0 0 var(--pico-outline-width) var(--pico-primary-focus);
+}
+
+.pico [type=submit],
+.pico [type=reset],
+.pico [type=button] {
+  margin-bottom: var(--pico-spacing);
+}
+
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).secondary,
+.pico [type=reset],
+.pico [type=file]::file-selector-button {
+  --pico-background-color: var(--pico-secondary-background);
+  --pico-border-color: var(--pico-secondary-border);
+  --pico-color: var(--pico-secondary-inverse);
+  cursor: pointer;
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).secondary:is([aria-current]:not([aria-current=false]), :hover, :active, :focus),
+.pico [type=reset]:is([aria-current]:not([aria-current=false]), :hover, :active, :focus),
+.pico [type=file]::file-selector-button:is([aria-current]:not([aria-current=false]), :hover, :active, :focus) {
+  --pico-background-color: var(--pico-secondary-hover-background);
+  --pico-border-color: var(--pico-secondary-hover-border);
+  --pico-color: var(--pico-secondary-inverse);
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).secondary:focus, .pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).secondary:is([aria-current]:not([aria-current=false])):focus,
+.pico [type=reset]:focus,
+.pico [type=reset]:is([aria-current]:not([aria-current=false])):focus,
+.pico [type=file]::file-selector-button:focus,
+.pico [type=file]::file-selector-button:is([aria-current]:not([aria-current=false])):focus {
+  --pico-box-shadow: var(--pico-button-hover-box-shadow, 0 0 0 rgba(0, 0, 0, 0)), 0 0 0 var(--pico-outline-width) var(--pico-secondary-focus);
+}
+
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).contrast {
+  --pico-background-color: var(--pico-contrast-background);
+  --pico-border-color: var(--pico-contrast-border);
+  --pico-color: var(--pico-contrast-inverse);
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).contrast:is([aria-current]:not([aria-current=false]), :hover, :active, :focus) {
+  --pico-background-color: var(--pico-contrast-hover-background);
+  --pico-border-color: var(--pico-contrast-hover-border);
+  --pico-color: var(--pico-contrast-inverse);
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).contrast:focus, .pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).contrast:is([aria-current]:not([aria-current=false])):focus {
+  --pico-box-shadow: var(--pico-button-hover-box-shadow, 0 0 0 rgba(0, 0, 0, 0)), 0 0 0 var(--pico-outline-width) var(--pico-contrast-focus);
+}
+
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).outline,
+[type=reset].outline {
+  --pico-background-color: transparent;
+  --pico-color: var(--pico-primary);
+  --pico-border-color: var(--pico-primary);
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).outline:is([aria-current]:not([aria-current=false]), :hover, :active, :focus),
+[type=reset].outline:is([aria-current]:not([aria-current=false]), :hover, :active, :focus) {
+  --pico-background-color: transparent;
+  --pico-color: var(--pico-primary-hover);
+  --pico-border-color: var(--pico-primary-hover);
+}
+
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).outline.secondary,
+[type=reset].outline {
+  --pico-color: var(--pico-secondary);
+  --pico-border-color: var(--pico-secondary);
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).outline.secondary:is([aria-current]:not([aria-current=false]), :hover, :active, :focus),
+[type=reset].outline:is([aria-current]:not([aria-current=false]), :hover, :active, :focus) {
+  --pico-color: var(--pico-secondary-hover);
+  --pico-border-color: var(--pico-secondary-hover);
+}
+
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).outline.contrast {
+  --pico-color: var(--pico-contrast);
+  --pico-border-color: var(--pico-contrast);
+}
+.pico :is(button, [type=submit], [type=button], :is([role=button], a.start)).outline.contrast:is([aria-current]:not([aria-current=false]), :hover, :active, :focus) {
+  --pico-color: var(--pico-contrast-hover);
+  --pico-border-color: var(--pico-contrast-hover);
+}
+
+.pico :where(button, [type=submit], [type=reset], [type=button], :is([role=button], a.start))[disabled],
+.pico :where(fieldset[disabled]) :is(button, [type=submit], [type=button], [type=reset], :is([role=button], a.start)) {
+  opacity: 0.5;
+  pointer-events: none;
+}

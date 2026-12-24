@@ -75,7 +75,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "总量",
           "datasource": {
             "type": "prometheus",
@@ -84,7 +84,7 @@
         },
         {
           "refId": "B",
-          "expr": "(sum by(status)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(status)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "HTTP {{status}}",
           "datasource": {
             "type": "prometheus",
@@ -140,7 +140,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "总量",
           "datasource": {
             "type": "prometheus",
@@ -149,7 +149,7 @@
         },
         {
           "refId": "B",
-          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "成功",
           "datasource": {
             "type": "prometheus",
@@ -158,7 +158,7 @@
         },
         {
           "refId": "C",
-          "expr": "(sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{status_class}}",
           "datasource": {
             "type": "prometheus",
@@ -214,7 +214,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(histogram_quantile(0.5, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.5, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -223,7 +223,7 @@
         },
         {
           "refId": "B",
-          "expr": "(histogram_quantile(0.95, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.95, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -232,7 +232,7 @@
         },
         {
           "refId": "C",
-          "expr": "(histogram_quantile(0.99, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.99, sum by(le) (rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m]))) and (sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "p99",
           "datasource": {
             "type": "prometheus",
@@ -282,7 +282,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(topk(8, sum by(route)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) - sum by(route)(increase(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",le=~\"1|1[.]0\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(topk(8, sum by(route)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) - sum by(route)(increase(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",le=~\"1|1[.]0\",method!=\"\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{route}}",
           "datasource": {
             "type": "prometheus",
@@ -332,7 +332,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(topk(8,sum by(route)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(topk(8,sum by(route)(rate(clumsies_http_requests_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m])))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{route}}",
           "datasource": {
             "type": "prometheus",
@@ -382,7 +382,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) / (sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) > 0) * 100) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "((sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) / (sum(rate(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m])) > 0) * 100) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "5xx",
           "datasource": {
             "type": "prometheus",
@@ -426,7 +426,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=\"5xx\"}[5m])) or 0 * sum(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",method!=\"\",route=~\"$route\",method=~\"$method\",status_class=~\"2xx|3xx|4xx|5xx|other\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "5xx",
           "datasource": {
             "type": "prometheus",
@@ -470,7 +470,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(clumsies_http_business_requests_started_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum(rate(clumsies_http_business_requests_started_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "进入",
           "datasource": {
             "type": "prometheus",
@@ -479,7 +479,7 @@
         },
         {
           "refId": "B",
-          "expr": "(sum by(outcome)(rate(clumsies_http_business_requests_terminated_total{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(sum by(outcome)(rate(clumsies_http_business_requests_terminated_total{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",method!=\"\"}[5m]))) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -547,7 +547,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(histogram_quantile(0.95,sum by(le,status_class)(rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on(status_class) (sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/api/v1/admin/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
+          "expr": "(histogram_quantile(0.95,sum by(le,status_class)(rate(clumsies_http_request_duration_seconds_bucket{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m]))) and on(status_class) (sum by(status_class)(increase(clumsies_http_request_duration_seconds_count{job=\"server\",route!~\"/metrics|/health\",route=~\"$route\",method=~\"$method\",status_class=~\"4xx|5xx|other\",method!=\"\"}[5m])) > 0)) and on() (min(up{job=\"server\"}) == 1)",
           "legendFormat": "{{status_class}} p95",
           "datasource": {
             "type": "prometheus",
@@ -603,7 +603,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "{service=\"server\"} | json method=\"span.method\", route=\"span.route\", duration_ms=\"fields.duration_ms\", message=\"fields.message\", request_id=\"span.request_id\", status=\"fields.status\" | message=\"http request completed\" | route!~\"/metrics|/api/v1/admin/health\" | route=~\"${route:regex}\" | method=~\"${method:regex}\" | duration_ms > 1000 | __error__=\"\" | line_format \"{{.route}} · {{.duration_ms}} ms · HTTP {{.status}} · request_id={{.request_id}}\"",
+          "expr": "{service=\"server\"} | json method=\"span.method\", route=\"span.route\", duration_ms=\"fields.duration_ms\", message=\"fields.message\", request_id=\"span.request_id\", status=\"fields.status\" | message=\"http request completed\" | route!~\"/metrics|/health\" | route=~\"${route:regex}\" | method=~\"${method:regex}\" | duration_ms > 1000 | __error__=\"\" | line_format \"{{.route}} · {{.duration_ms}} ms · HTTP {{.status}} · request_id={{.request_id}}\"",
           "legendFormat": "",
           "datasource": {
             "type": "loki",
@@ -870,9 +870,9 @@
         },
         {
           "id": 10,
-          "title": "Commit 记录（1h）",
+          "title": "个人记忆库",
           "type": "timeseries",
-          "description": "过去60分钟创建且仍保留的 Commit 记录，每5分钟采集。",
+          "description": "已注册的云端个人记忆库数量。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -886,8 +886,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_commits_created_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Commit",
+              "expr": "(clumsies_accounts) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "个人记忆库",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -914,9 +914,9 @@
         },
         {
           "id": 11,
-          "title": "Draft 记录（1h）",
+          "title": "近一小时同步设备",
           "type": "timeseries",
-          "description": "过去60分钟创建且仍保留的 Draft 记录，每5分钟采集。",
+          "description": "最近一小时完成过同步的设备数。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -930,8 +930,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_drafts_created_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Draft",
+              "expr": "(clumsies_devices_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "近一小时同步设备",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -958,9 +958,9 @@
         },
         {
           "id": 12,
-          "title": "Review 记录（1h）",
+          "title": "有效登录",
           "type": "timeseries",
-          "description": "过去60分钟创建且仍保留的 Review 记录，每5分钟采集。",
+          "description": "未过期的登录会话数量。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -974,8 +974,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_reviews_created_last_hour) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Review",
+              "expr": "(clumsies_active_sessions) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "有效登录",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1002,9 +1002,9 @@
         },
         {
           "id": 13,
-          "title": "Draft 状态数量",
+          "title": "云端记录分布",
           "type": "timeseries",
-          "description": "当前保留的 Draft 数量，按生命周期状态分类。",
+          "description": "按类型统计现存记录，排除已删除记录。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1018,7 +1018,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_drafts) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "expr": "(clumsies_memory_records) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
               "legendFormat": "{{status}}",
               "datasource": {
                 "type": "prometheus",
@@ -1031,56 +1031,7 @@
               "unit": "short",
               "noValue": "无数据"
             },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "open"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "开放"
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "submitted"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "已提交"
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "merged"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "已合并"
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "discarded"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "已丢弃"
-                  }
-                ]
-              }
-            ]
+            "overrides": []
           },
           "options": {
             "legend": {
@@ -1094,9 +1045,9 @@
         },
         {
           "id": 14,
-          "title": "开放 Draft 净变化",
+          "title": "每小时知识净变化",
           "type": "timeseries",
-          "description": "开放 Draft 存量的6小时拟合净变化，折算为每小时。",
+          "description": "根据过去六小时的知识数量计算每小时净变化。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1110,8 +1061,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(deriv(clumsies_drafts{status=\"open\"}[6h]) * 3600) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "净变化",
+              "expr": "(deriv(clumsies_memory_records{status=\"knowledge\"}[6h]) * 3600) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "每小时知识净变化",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1138,9 +1089,9 @@
         },
         {
           "id": 15,
-          "title": "冲突 Draft",
+          "title": "待同步设备",
           "type": "timeseries",
-          "description": "冲突候选须有效且匹配当前 Draft 版本、base 与 main ref。",
+          "description": "尚未接收最新变更的设备数。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1154,8 +1105,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_drafts_with_reconciliation_conflicts) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "Draft",
+              "expr": "(clumsies_pending_devices) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "待同步设备",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1182,9 +1133,9 @@
         },
         {
           "id": 16,
-          "title": "未读通知回执",
+          "title": "待确认删除的设备",
           "type": "timeseries",
-          "description": "数据库中的未读通知回执，包括已归档及不可访问记录。",
+          "description": "尚未确认收到删除指令的设备数。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1198,8 +1149,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "(clumsies_inbox_unread_records) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
-              "legendFormat": "回执",
+              "expr": "(clumsies_pending_privacy_devices) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900)))",
+              "legendFormat": "待确认删除的设备",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1226,9 +1177,9 @@
         },
         {
           "id": 17,
-          "title": "开放 Draft 创建年龄",
+          "title": "待同步设备最长离线时间",
           "type": "timeseries",
-          "description": "开放 Draft 自创建以来的最长时间；没有开放 Draft 时为0。",
+          "description": "待同步设备中最长的离线天数。全部同步时为零。",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -1242,8 +1193,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "((clumsies_oldest_open_draft_age_seconds / 86400) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))) and on(job,instance) (clumsies_oldest_open_draft_age_seconds >= 0)) or on(job,instance) (((0 * clumsies_oldest_open_draft_age_seconds - 2) and on(job,instance) (clumsies_oldest_open_draft_age_seconds < 0)) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))))",
-              "legendFormat": "创建距今",
+              "expr": "((clumsies_oldest_pending_device_age_seconds / 86400) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))) and on(job,instance) (clumsies_oldest_pending_device_age_seconds >= 0)) or on(job,instance) (((0 * clumsies_oldest_pending_device_age_seconds - 2) and on(job,instance) (clumsies_oldest_pending_device_age_seconds < 0)) and on(job,instance) ((clumsies_database_collection_success == 1) and on(job,instance) (((time() - clumsies_database_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_database_collection_timestamp_seconds) <= 900)) and on(job,instance) (((time() - clumsies_observability_collection_timestamp_seconds) >= 0) and on(job,instance) ((time() - clumsies_observability_collection_timestamp_seconds) <= 900))))",
+              "legendFormat": "待同步设备最长离线时间",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus"
@@ -1289,7 +1240,7 @@
         "name": "route",
         "label": "路由",
         "type": "query",
-        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/api/v1/admin/health\"}, route)",
+        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/health\"}, route)",
         "current": {
           "text": "$__all",
           "value": "$__all"
@@ -1308,7 +1259,7 @@
         "name": "method",
         "label": "方法",
         "type": "query",
-        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/api/v1/admin/health\"}, method)",
+        "query": "label_values(clumsies_http_requests_total{job=\"server\",method!=\"\",route!~\"/metrics|/health\"}, method)",
         "current": {
           "text": "$__all",
           "value": "$__all"

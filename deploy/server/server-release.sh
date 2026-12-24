@@ -158,16 +158,13 @@ ensure_image_setting() {
 
 write_runtime_configuration() {
   local origin="$1"
-  local redirects="$2"
   local temp
 
   validate_public_origin "$origin"
-  [[ "$redirects" != *$'\n'* && "$redirects" != *$'\r'* ]] ||
-    die "invalid client redirect URI setting"
 
   temp="$(mktemp "$CLUMSIES_ROOT/.env.runtime.XXXXXX")"
-  awk -v origin="$origin" -v redirects="$redirects" '
-    BEGIN { origin_replaced = 0; redirects_replaced = 0 }
+  awk -v origin="$origin" '
+    BEGIN { origin_replaced = 0 }
     /^CLUMSIES_PUBLIC_ORIGIN=/ {
       if (!origin_replaced) {
         print "CLUMSIES_PUBLIC_ORIGIN=" origin
@@ -175,20 +172,10 @@ write_runtime_configuration() {
       }
       next
     }
-    /^CLUMSIES_CLIENT_REDIRECT_URIS=/ {
-      if (!redirects_replaced) {
-        print "CLUMSIES_CLIENT_REDIRECT_URIS=" redirects
-        redirects_replaced = 1
-      }
-      next
-    }
     { print }
     END {
       if (!origin_replaced) {
         print "CLUMSIES_PUBLIC_ORIGIN=" origin
-      }
-      if (!redirects_replaced) {
-        print "CLUMSIES_CLIENT_REDIRECT_URIS=" redirects
       }
     }
   ' "$ENV_FILE" >"$temp"
@@ -263,14 +250,14 @@ local_edge_healthy() {
   port="${port#:}"
   curl --fail --silent --show-error --max-time 8 \
     --resolve "$host:${port:-443}:127.0.0.1" \
-    "$origin/api/v1/admin/health" 2>/dev/null | health_response_ready
+    "$origin/health" 2>/dev/null | health_response_ready
 }
 
 public_dns_reaches_host() {
   local origin="$1"
 
   curl --fail --silent --show-error --max-time 8 \
-    "$origin/api/v1/admin/health" 2>/dev/null | health_response_ready
+    "$origin/health" 2>/dev/null | health_response_ready
 }
 
 wait_public_health() {
@@ -410,8 +397,10 @@ restore_database() {
       --exit-on-error \
       --no-owner \
       --no-privileges
-    psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-      -c "SELECT count(*) FROM _sqlx_migrations" >/dev/null
+    # The rollback archive may predate the first personal schema.
+    tables=$(psql -X -At -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+      -c "SELECT count(*) FROM pg_stat_user_tables")
+    test "$tables" -gt 0
   ' <"$backup"; then
     log "database restore failed: $backup"
     return 1
@@ -592,21 +581,15 @@ rollback_reconfiguration() {
 
 reconfigure_runtime() {
   local origin="$1"
-  local redirects="${2:-}"
   local previous_origin
-  local previous_redirects
   local timestamp
   local env_backup
   local backup
 
   validate_public_origin "$origin"
   previous_origin="$(public_origin)"
-  previous_redirects="$(read_env_value CLUMSIES_CLIENT_REDIRECT_URIS)"
-  if [[ "$#" -lt 2 ]]; then
-    redirects="$previous_redirects"
-  fi
 
-  if [[ "$previous_origin" == "$origin" && "$previous_redirects" == "$redirects" ]] &&
+  if [[ "$previous_origin" == "$origin" ]] &&
     wait_public_health 1 "$origin"; then
     log "runtime configuration is already healthy: $origin"
     return 0
@@ -615,7 +598,7 @@ reconfigure_runtime() {
   timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
   env_backup="$RELEASE_DIR/reconfigure-${timestamp}.env.backup"
   cp --preserve=mode,ownership,timestamps "$ENV_FILE" "$env_backup"
-  write_runtime_configuration "$origin" "$redirects"
+  write_runtime_configuration "$origin"
 
   if ! compose config --quiet; then
     cp --preserve=mode,ownership,timestamps "$env_backup" "$ENV_FILE"
@@ -747,7 +730,7 @@ verify_backup_with_image() (
 
   for ((attempt = 1; attempt <= 90; attempt += 1)); do
     if docker exec "$server_container" curl --fail --silent --max-time 5 \
-      http://127.0.0.1:8080/api/v1/admin/health 2>/dev/null | health_response_ready; then
+      http://127.0.0.1:8080/health 2>/dev/null | health_response_ready; then
       break
     fi
     server_state="$(docker inspect "$server_container" --format '{{.State.Status}}')" ||
@@ -762,11 +745,13 @@ verify_backup_with_image() (
 
   table_count="$(docker exec "$postgres_container" psql -At -U postgres \
     -d clumsies_restore -c \
-    "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'public';")" ||
+    "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'personal';")" ||
     die "could not verify restored table inventory"
   migration_count="$(docker exec "$postgres_container" psql -At -U postgres \
-    -d clumsies_restore -c 'SELECT count(*) FROM _sqlx_migrations;')" ||
+    -d clumsies_restore -c 'SELECT count(*) FROM personal.schema_versions;')" ||
     die "could not verify restored migration inventory"
+  [[ "$migration_count" =~ ^[1-9][0-9]*$ && "$table_count" =~ ^[1-9][0-9]*$ ]] ||
+    die "personal schema is missing in restored database"
   stop_isolated_server "$server_container" ||
     die "$purpose Server did not stop cleanly"
   log "$purpose healthy: backup=$backup tables=$table_count migrations=$migration_count image=$image"
@@ -813,7 +798,7 @@ usage() {
 Usage:
   clumsies-server-release preflight
   clumsies-server-release deploy IMAGE@sha256:DIGEST COMMIT
-  clumsies-server-release reconfigure PUBLIC_ORIGIN [CLIENT_REDIRECT_URIS]
+  clumsies-server-release reconfigure PUBLIC_ORIGIN
   clumsies-server-release backup [reason]
   clumsies-server-release restore-drill [backup-file]
 EOF
@@ -837,12 +822,8 @@ main() {
       deploy_release "$2" "$3"
       ;;
     reconfigure)
-      [[ "$#" -ge 2 && "$#" -le 3 ]] || usage
-      if [[ "$#" -eq 2 ]]; then
-        reconfigure_runtime "$2"
-      else
-        reconfigure_runtime "$2" "$3"
-      fi
+      [[ "$#" -eq 2 ]] || usage
+      reconfigure_runtime "$2"
       ;;
     backup)
       [[ "$#" -le 2 ]] || usage

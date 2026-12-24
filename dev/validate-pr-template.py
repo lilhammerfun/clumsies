@@ -30,7 +30,7 @@ REQUIRED_CONTENT = (
 AFFECTED_AREAS = (
     "Rust daemon/runtime",
     "Server/API",
-    "macOS app",
+    "Desktop app (macOS, Windows, Linux)",
     "MCP, CLI, or agent protocol",
     "Storage, configuration, or schema",
     "Documentation",
@@ -136,7 +136,7 @@ Explain the problem and the smallest complete change.
 
 - [x] Rust daemon/runtime
 - [ ] Server/API
-- [ ] macOS app
+- [ ] Desktop app (macOS, Windows, Linux)
 - [ ] MCP, CLI, or agent protocol
 - [ ] Storage, configuration, or schema
 - [ ] Documentation

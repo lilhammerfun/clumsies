@@ -1,0 +1,91 @@
+@import './theme.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: var(--surface);
+    --foreground: var(--ink);
+    --muted-foreground: var(--muted);
+    --border: var(--line);
+    --ring: var(--focus);
+    --highlight: var(--accent-ink);
+    --input: var(--field-line);
+    --emphasis: var(--control);
+    --popover: var(--surface);
+    --destructive: var(--negative);
+    --text-title: 22px;
+    --text-section: 14px;
+    --text-body: 14px;
+    --text-ui: 13px;
+    --text-detail: 12px;
+    --control-height: 32px;
+    --desktop-toolbar-height: 40px;
+    --item-height: 32px;
+    --item-line-height: 20px;
+    --item-padding-y: calc((var(--item-height) - var(--item-line-height) - 2px) / 2);
+    --record-padding-y: 8px;
+    --item-padding-x: 8px;
+    --item-inset: calc(var(--radius-popup) - var(--radius-item));
+    --radius-item: 8px;
+    --radius-control: 8px;
+    --radius-popup: 12px;
+    --radius-dialog: 16px;
+    --radius-detail: 4px;
+    --radius: var(--radius-control);
+    /* A smooth corner extends farther along each straight edge. */
+    --span-item: 12px;
+    --span-control: 12px;
+    --span-popup: 16px;
+    --span-dialog: 24px;
+    --span-detail: 5px;
+    --corner-shape: superellipse(1.5);
+    /* Approximate the native curve's diagonal inset in path renderers. */
+    --corner-smoothing: 0.35;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    font-synthesis: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  * { @apply border-border; }
+  html, body, #root { height: 100%; overflow: hidden; }
+  body { @apply bg-background text-sm text-foreground; line-height: 1.5; }
+  button, summary, [role=menuitem] { cursor:pointer; user-select:none; -webkit-user-select:none; }
+  button:disabled { cursor:default; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  button:focus-visible { outline-offset: -2px; }
+  svg.tabler-icon { stroke-width: 1.65; flex-shrink: 0; }
+  h1,h2,h3,strong { font-weight: 560; }
+  h2 { @apply text-lg; letter-spacing:-.02em; }
+  h3 { font-size: 15px; }
+  small { @apply text-muted-foreground; font-size: 13px; }
+  ::selection { background: var(--selected); color:var(--accent-ink); }
+  * { scrollbar-color: var(--control-edge) transparent; scrollbar-width: thin; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { border:2px solid transparent; background-clip:padding-box; background-color:var(--control-edge); border-radius:8px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+}
+@layer components {
+  .brand { @apply flex items-center gap-2 text-[21px] leading-none; letter-spacing:-.055em; font-weight:680; }
+  .brand img { filter:var(--brand-filter); }
+  .launch { @apply grid h-full place-content-center justify-items-center gap-4; }
+  .row, .actions, .between { @apply flex items-center gap-3; }
+  .between { @apply justify-between; }
+  .actions { @apply mt-6 justify-end; }
+  .ellipsize { @apply min-w-0 truncate; }
+  .fill { flex:1; }
+  .loading, .empty { @apply flex flex-col items-center justify-center gap-2 px-6 py-10 text-center text-muted-foreground; }
+  .loading { @apply flex-row text-[13px]; }
+  .empty h3 { @apply text-foreground; }
+  .empty p { @apply max-w-xs leading-6; }
+  .spin { @apply size-4 animate-spin; }
+  .red { @apply text-destructive; }
+  .error { @apply my-3 flex items-center justify-between gap-3 text-sm text-destructive; overflow-wrap:anywhere; }
+  .explain { @apply mt-4 space-y-3 leading-6 text-muted-foreground; overflow-wrap:anywhere; }
+  .notice { @apply my-3 border-l-2 border-highlight pl-3 text-[13px] leading-6 text-muted-foreground; }
+  .toast { @apply fixed bottom-7 left-1/2 z-50 -translate-x-1/2 rounded-control border bg-popover px-4 py-2.5 shadow-popup; }
+}

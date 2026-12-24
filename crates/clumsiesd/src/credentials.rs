@@ -1,15 +1,17 @@
-use std::fmt;
+//! The session and each model connection have separate credential items.
+use clumsies_memory::Id;
+use std::{fmt, path::Path, sync::Arc};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use thiserror::Error;
-
-pub const KEYCHAIN_ACCOUNT: &str = "server-session";
 
 #[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct ServerCredentials {
     pub server_url: String,
     pub access_token: String,
-    pub refresh_token: Option<String>,
+    pub account: Id,
+    pub username: String,
+    pub expires_at: i64,
 }
 
 impl fmt::Debug for ServerCredentials {
@@ -18,14 +20,13 @@ impl fmt::Debug for ServerCredentials {
             .debug_struct("ServerCredentials")
             .field("server_url", &self.server_url)
             .field("access_token", &"[REDACTED]")
-            .field("has_refresh_token", &self.refresh_token.is_some())
             .finish()
     }
 }
 
-pub trait CredentialStore: Send + Sync {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError>;
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError>;
+pub trait CredentialStore<T = ServerCredentials>: Send + Sync {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError>;
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError>;
     fn clear(&self) -> Result<(), CredentialStoreError>;
 }
 
@@ -43,35 +44,60 @@ impl CredentialStoreError {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct SystemCredentialStore {
-    /// The Keychain service name, and the account inside it. Linux keeps one
-    /// owner-only file per daemon root instead, so these two only form the
-    /// identity where there is a Keychain to key on.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn for_root(root: &Path) -> Arc<dyn CredentialStore> {
+    item(root, "credentials", "personal-session")
+}
+
+pub fn for_model<T: Serialize + DeserializeOwned>(
+    root: &Path,
+    library: Id,
+    id: Id,
+) -> Arc<dyn CredentialStore<T>> {
+    let name = format!("model-{library}-{id}");
+    item(root, &name, &name)
+}
+
+fn item<T: Serialize + DeserializeOwned>(
+    root: &Path,
+    _name: &str,
+    _account: &str,
+) -> Arc<dyn CredentialStore<T>> {
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("CLUMSIES_HOME").is_some()
+        && std::env::var("CLUMSIES_CREDENTIAL_FILE").as_deref() == Ok("1")
+    {
+        return Arc::new(FileStore(root.join(format!("{_name}.json"))));
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    {
+        let mut store = SystemCredentialStore::personal(root);
+        store.account = _account.into();
+        Arc::new(store)
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    Arc::new(FileStore(root.join(format!("{_name}.json"))))
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+struct SystemCredentialStore {
     service: String,
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     account: String,
 }
 
-impl Default for SystemCredentialStore {
-    fn default() -> Self {
-        Self::new(crate::IDENTIFIER_NAMESPACE, KEYCHAIN_ACCOUNT)
-    }
-}
-
+#[cfg(any(windows, target_os = "macos"))]
 impl SystemCredentialStore {
-    pub fn new(service: impl Into<String>, account: impl Into<String>) -> Self {
+    fn personal(root: &Path) -> Self {
+        let scope = clumsies_memory::stable_id("credential", &[&root.to_string_lossy()]);
         Self {
-            service: service.into(),
-            account: account.into(),
+            service: format!("ai.clumsies.personal.{scope}"),
+            account: "personal-session".into(),
         }
     }
 }
 
 #[cfg(target_os = "macos")]
-impl CredentialStore for SystemCredentialStore {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError> {
+impl<T: Serialize + DeserializeOwned> CredentialStore<T> for SystemCredentialStore {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError> {
         use security_framework::passwords::get_generic_password;
         use security_framework_sys::base::errSecItemNotFound;
 
@@ -91,11 +117,11 @@ impl CredentialStore for SystemCredentialStore {
         })
     }
 
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError> {
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError> {
         use security_framework::passwords::set_generic_password;
 
         let bytes = serde_json::to_vec(credentials).map_err(|error| {
-            CredentialStoreError::new(format!("failed to encode Server credentials: {error}"))
+            CredentialStoreError::new(format!("failed to encode credentials: {error}"))
         })?;
         set_generic_password(&self.service, &self.account, &bytes).map_err(|error| {
             CredentialStoreError::new(format!("failed to update the macOS Keychain item: {error}"))
@@ -116,17 +142,14 @@ impl CredentialStore for SystemCredentialStore {
     }
 }
 
-/// Linux has no Keychain. Credentials live in one owner-only file inside the
-/// daemon's own root, which is the same trust boundary the Keychain item has:
-/// only the user who runs the daemon can read it.
-///
-/// The file is written through a temporary file and renamed, so an interrupted
-/// write cannot leave a half-serialized credential behind, and it is created
-/// with mode 0600 rather than tightened afterwards.
-#[cfg(all(unix, not(target_os = "macos")))]
-impl CredentialStore for SystemCredentialStore {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError> {
-        match std::fs::read(self.path()?) {
+/// A token file for Linux and explicitly isolated Unix development roots.
+#[cfg(unix)]
+struct FileStore(std::path::PathBuf);
+
+#[cfg(unix)]
+impl<T: Serialize + DeserializeOwned> CredentialStore<T> for FileStore {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError> {
+        match std::fs::read(&self.0) {
             Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|error| {
                 CredentialStoreError::new(format!(
                     "the credential file contains invalid credentials: {error}"
@@ -139,20 +162,20 @@ impl CredentialStore for SystemCredentialStore {
         }
     }
 
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError> {
-        let path = self.path()?;
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError> {
+        let path = &self.0;
         let bytes = serde_json::to_vec(credentials).map_err(|error| {
-            CredentialStoreError::new(format!("failed to encode Server credentials: {error}"))
+            CredentialStoreError::new(format!("failed to encode credentials: {error}"))
         })?;
-        let temporary = path.with_extension("json.tmp");
+        let temporary = path.with_extension(format!("{}.tmp", Id::new_v4()));
         write_owner_only(&temporary, &bytes)?;
-        std::fs::rename(&temporary, &path).map_err(|error| {
+        std::fs::rename(&temporary, path).map_err(|error| {
             CredentialStoreError::new(format!("failed to store the credential file: {error}"))
         })
     }
 
     fn clear(&self) -> Result<(), CredentialStoreError> {
-        match std::fs::remove_file(self.path()?) {
+        match std::fs::remove_file(&self.0) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(CredentialStoreError::new(format!(
@@ -162,34 +185,24 @@ impl CredentialStore for SystemCredentialStore {
     }
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
-impl SystemCredentialStore {
-    fn path(&self) -> Result<std::path::PathBuf, CredentialStoreError> {
-        crate::config::daemon_root_dir()
-            .map(|root| root.join("credentials.json"))
-            .map_err(|error| {
-                CredentialStoreError::new(format!("failed to resolve the daemon root: {error}"))
-            })
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(unix)]
 fn write_owner_only(path: &std::path::Path, bytes: &[u8]) -> Result<(), CredentialStoreError> {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
 
     let mut file = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(path)
         .map_err(|error| {
             CredentialStoreError::new(format!("failed to create the credential file: {error}"))
         })?;
-    file.write_all(bytes).map_err(|error| {
-        CredentialStoreError::new(format!("failed to write the credential file: {error}"))
-    })
+    file.write_all(bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|error| {
+            CredentialStoreError::new(format!("failed to write the credential file: {error}"))
+        })
 }
 
 #[cfg(windows)]
@@ -205,7 +218,9 @@ mod tests {
         let credentials = ServerCredentials {
             server_url: "https://clumsies.example.com".to_owned(),
             access_token: "access-secret".to_owned(),
-            refresh_token: Some("refresh-secret".to_owned()),
+            account: uuid::Uuid::new_v4(),
+            username: "test".into(),
+            expires_at: 42,
         };
 
         let output = format!("{credentials:?}");
@@ -213,6 +228,55 @@ mod tests {
         assert!(output.contains("https://clumsies.example.com"));
         assert!(output.contains("[REDACTED]"));
         assert!(!output.contains("access-secret"));
-        assert!(!output.contains("refresh-secret"));
+    }
+}
+
+#[cfg(all(test, any(target_os = "macos", windows)))]
+mod vault_tests {
+
+    use super::{CredentialStore, ServerCredentials, SystemCredentialStore};
+    use uuid::Uuid;
+
+    #[test]
+    #[ignore = "uses the operating system credential vault in a unique test scope"]
+    fn personal_credential_round_trip() {
+        let scope = tempfile::tempdir().unwrap();
+        let store = SystemCredentialStore::personal(scope.path());
+        let store: &dyn CredentialStore = &store;
+        assert_eq!(store.load().unwrap(), None);
+        let cleanup = KeychainCleanup(store);
+        let credentials = ServerCredentials {
+            server_url: "https://clumsies.example.com".to_owned(),
+            access_token: "keychain-smoke-access".to_owned(),
+            account: Uuid::new_v4(),
+            username: "isolated".to_owned(),
+            expires_at: 42,
+        };
+
+        store.replace(&credentials).unwrap();
+        let library = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let model = super::for_model::<String>(scope.path(), library, id);
+        let other = super::for_model::<String>(scope.path(), Uuid::new_v4(), id);
+        model.replace(&"isolated-model-test".into()).unwrap();
+        let round_trip = model.load().unwrap();
+        let isolated = other.load().unwrap();
+        model.clear().unwrap();
+        assert_eq!(round_trip.as_deref(), Some("isolated-model-test"));
+        assert_eq!(isolated, None);
+        assert_eq!(model.load().unwrap(), None);
+        assert_eq!(store.load().unwrap(), Some(credentials));
+        store.clear().unwrap();
+        assert_eq!(store.load().unwrap(), None);
+
+        drop(cleanup);
+    }
+
+    struct KeychainCleanup<'a>(&'a dyn CredentialStore);
+
+    impl Drop for KeychainCleanup<'_> {
+        fn drop(&mut self) {
+            let _ = self.0.clear();
+        }
     }
 }

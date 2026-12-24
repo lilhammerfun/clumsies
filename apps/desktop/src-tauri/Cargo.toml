@@ -1,0 +1,21 @@
+[package]
+name = "clumsies-desktop"
+version = "0.21.3"
+edition = "2024"
+publish = false
+description = "Clumsies personal memory for desktop"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+clumsies-bridge.workspace = true
+clumsies-memory.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tokio.workspace = true
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]

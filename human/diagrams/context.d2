@@ -1,0 +1,16 @@
+...@theme
+direction: right
+# 图名: Clumsies 个人记忆上下文映射图
+# 重绘命令 d2 --layout=tala context.d2 context.svg
+host: 智能体宿主
+account: 个人账号与同步
+observe: 经历观察
+evolve: 记忆演化
+recall: 记忆运用 {class: focus}
+host -> observe: "消息与行动契约"
+account -> observe: "个人身份"
+account -> evolve: "版本与同步约定"
+observe -> evolve: "经历与证据"
+observe -- recall: "共同约定反馈归属"
+evolve -> recall: "适用条件与效力"
+note: "箭头从契约提供方指向使用方。无向线表示双方共同定义契约。" {class: note; near: bottom-center}

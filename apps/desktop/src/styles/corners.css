@@ -1,0 +1,63 @@
+/* Shared buttons already provide a focus ring along their contour. */
+@media (forced-colors: none) {
+  .ui-item:focus-visible {
+    border-color: var(--ring);
+    box-shadow: inset 0 0 0 1px var(--ring);
+  }
+  button.rounded-control:focus-visible, .ui-item:focus-visible {
+    outline: none;
+  }
+}
+
+/* A mask clips its own shadow. Only the fallback needs a separate shadow layer. */
+@supports (-webkit-mask-box-image: none) and (not (corner-shape: superellipse(1.5))) {
+  .dialog-frame { filter: drop-shadow(0 20px 40px var(--dialog-shadow)); }
+  .inspector-frame, [data-slot='popup-positioner'] {
+    filter: drop-shadow(0 8px 12px var(--popover-shadow));
+  }
+  [data-slot='dialog-content'], .inspector { box-shadow: none; }
+  .node-marker {
+    background: var(--input);
+    border-radius: var(--radius-detail);
+  }
+  .node-marker::before {
+    border: 1px solid var(--popover);
+    box-sizing: content-box;
+  }
+  :is(
+    [data-slot='combobox-content'],
+    [data-slot='select-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='dialog-content'],
+    .inspector,
+    .map-controls,
+    .graph-pages,
+    .setup-card,
+    .toast,
+    .graph-error
+  ) {
+    border-image: var(--curve-border);
+  }
+  :is(
+    [data-slot='input'],
+    [data-slot='textarea'],
+    [data-slot='input-otp-slot'],
+    button[data-variant='outline']
+  ) {
+    border-image: var(--curve-input);
+  }
+  :is([data-slot='input'], [data-slot='textarea']):focus,
+  [data-slot='input-otp-slot'][data-active='true'] {
+    border-image: var(--curve-ring);
+  }
+  :is(button[data-variant='destructive'], [aria-invalid='true']) {
+    border-image: var(--curve-destructive);
+  }
+  .search-box:focus-within {
+    border-image: var(--curve-ring);
+  }
+  :is(button.rounded-control, .ui-item):focus-visible {
+    border-image: var(--curve-ring);
+  }
+  .ui-item:focus-visible { box-shadow: none; }
+}

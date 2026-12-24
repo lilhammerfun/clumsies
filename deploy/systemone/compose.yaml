@@ -1,0 +1,60 @@
+name: clumsies-systemone
+
+services:
+  decisions:
+    image: ghcr.io/ollaya-dev/ollaya@sha256:a1baf26a5cad5510a5f426bf98097f24b01d96e0751c5202d5d382603b51a656
+    command: ["serve"]
+    restart: unless-stopped
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 196
+    cpus: 6
+    mem_limit: 16g
+    memswap_limit: 16g
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=768m
+    volumes:
+      - type: bind
+        source: ./library
+        target: /models
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      HOME: /tmp
+      OLLAYA_HOST: 0.0.0.0:11435
+      OLLAYA_API_KEY: ${OLLAYA_API_KEY:?Set OLLAYA_API_KEY in the server .env}
+      OLLAYA_DEVICE: cpu
+      OLLAYA_THREADS: "6"
+      OLLAYA_MODELS: /models
+      OLLAYA_KEEP_ALIVE: "-1"
+      OLLAYA_MAX_LOADED_MODELS: "1"
+      OLLAYA_MAX_QUEUE: "4"
+      OLLAYA_LOG: error
+    networks:
+      gateway:
+        aliases: [clumsies-decisions]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - |
+          /usr/bin/ollaya ps | grep -q '^winnow:e4b .*cpu' || {
+            /usr/bin/ollaya run winnow:e4b OK --ask 'Does the text say OK?' >/dev/null &&
+            /usr/bin/ollaya ps | grep -q '^winnow:e4b .*cpu'
+          }
+      interval: 30s
+      timeout: 25s
+      start_period: 40s
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: 2m
+        max-file: "2"
+
+networks:
+  gateway:
+    external: true
+    name: clumsies_clumsies

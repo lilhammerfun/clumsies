@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "clumsies": {
+      "command": "clumsies",
+      "args": [
+        "mcp",
+        "--host",
+        "codex"
+      ]
+    }
+  }
+}

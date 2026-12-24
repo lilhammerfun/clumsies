@@ -1,50 +1,40 @@
 [package]
 name = "clumsiesd"
-version = "0.20.9"
+version = "0.21.3"
 edition = "2024"
 
-[[bin]]
-name = "clumsiesd"
-path = "src/main.rs"
-
-[[bin]]
-name = "clumsies"
-path = "src/cli/main.rs"
-
 [dependencies]
-base64 = "0.22.1"
+aho-corasick = "1.1.4"
+regex = "1.13.2"
+schemars = "1.2.1"
+chronicle-core = { git = "https://github.com/greentic-biz/greentic-chronicle-ext", rev = "8011ed6a8f59299622c74dc4066e303235ecf472" }
+axum = "0.8.9"
+clumsies-memory.workspace = true
+clumsies-bridge.workspace = true
+hawdb = { version = "=0.48.0", default-features = false, features = ["full-text-search", "vector-search"] }
+zstd = "0.13"
+url = "2.5"
 fastembed = { version = "5.17.3", default-features = false, features = ["hf-hub-rustls-tls", "ort-download-binaries"] }
 hf-hub = { version = "0.5.0", default-features = false, features = ["ureq", "rustls-tls"] }
 hex = "0.4.3"
-libc = "0.2.177"
-pulldown-cmark = "0.13.4"
 reqwest = { version = "0.13.4", features = ["blocking", "gzip", "json", "rustls", "system-proxy"], default-features = false }
-ruzstd = { version = "0.8", default-features = false, features = ["std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.150"
 sha2 = "0.10.9"
-sqlx = { version = "0.8.6", features = ["runtime-tokio-rustls", "sqlite", "uuid"] }
 thiserror = "2.0.18"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 tokio = { version = "1.52.3", features = ["macros", "rt-multi-thread", "net", "process", "signal", "sync", "time"] }
-toml_edit = "0.25.13"
 uuid = { version = "1.23.4", features = ["v4", "serde"] }
-clap = { version = "4.6.7", features = ["derive"] }
-rpassword = "7.5.4"
-similar = "2"
 chrono = "0.4.45"
-unicode-width = "0.2.2"
+rapidfuzz = "0.5.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-block2 = "0.6.2"
-objc2 = "0.6.4"
-objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSData", "NSError", "NSString", "NSURL"] }
 security-framework = "3.7.0"
 security-framework-sys = "2.17.0"
 
 [dev-dependencies]
-axum = "0.8.9"
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio-rustls", "postgres", "uuid"] }
 server = { path = "../server" }
 tempfile = "3.27.0"
 testcontainers = "0.27.3"
@@ -52,5 +42,3 @@ testcontainers-modules = { version = "0.15.0", features = ["postgres"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_System_Console", "Win32_System_Threading", "Win32_System_Memory", "Win32_Storage_FileSystem"] }
-
-windows = { version = "0.62.2", features = ["ApplicationModel", "Management_Deployment", "Storage_Search"] }

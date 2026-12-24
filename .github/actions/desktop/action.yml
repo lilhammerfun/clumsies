@@ -1,0 +1,24 @@
+name: Prepare the Clumsies desktop
+description: Install the same Rust and Bun toolchain for native checks and bundles
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.3.5
+    - name: Install Tauri native dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install --yes libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev \
+          librsvg2-dev libssl-dev pkg-config libstdc++6 nasm xvfb xauth
+    - name: Read the workspace toolchain
+      run: rustup show active-toolchain
+      shell: bash
+    - uses: Swatinem/rust-cache@v2
+      with:
+        cache-on-failure: false
+    - name: Install locked UI dependencies
+      shell: bash
+      run: bun install --frozen-lockfile

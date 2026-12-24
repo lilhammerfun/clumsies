@@ -1,7 +1,7 @@
 {
   "name": "clumsies",
-  "version": "0.1.0",
-  "description": "Use project Memory through Clumsies from Codex.",
+  "version": "0.21.3",
+  "description": "Optional tools for looking up personal memory sources and reporting use.",
   "author": {
     "name": "Clumsies Lab"
   },
@@ -14,8 +14,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Clumsies",
-    "shortDescription": "Project Memory for Codex",
-    "longDescription": "Activate project knowledge and load project-maintained skills from Memory.",
+    "shortDescription": "Personal memory tools",
+    "longDescription": "Inspect sources and report memory use on request. Connect Codex in Clumsies settings for automatic context.",
     "developerName": "Clumsies Lab",
     "category": "Productivity",
     "capabilities": [
@@ -23,7 +23,8 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Activate Clumsies Memory for this project."
+      "Find the original source for my comparison preference."
     ]
-  }
+  },
+  "mcpServers": "./mcp.json"
 }

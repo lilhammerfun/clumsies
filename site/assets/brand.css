@@ -1,0 +1,36 @@
+@import "./vendor/pico-button.css";
+:root {
+  --ink: #1c181b;
+  --paper: #fff;
+  --soft: #625b61;
+  --line: #e9e5e8;
+  --wash: #f8f6f7;
+  --accent: #9a1750;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", system-ui, sans-serif;
+}
+:root.dark {
+  --ink: #f3edf1;
+  --paper: #100d10;
+  --soft: #bdb4bb;
+  --line: #302a30;
+  --wash: #211c21;
+  --accent: #ff81bd;
+}
+.pico {
+  --pico-primary-background: var(--accent);
+  --pico-primary-inverse: var(--paper);
+  --pico-primary-hover-background: var(--ink);
+  --pico-primary-focus: var(--accent);
+  --pico-border-width: 0;
+  --pico-outline-width: 2px;
+  --pico-border-radius: 2px;
+  --pico-form-element-spacing-horizontal: 1.35em;
+  --pico-form-element-spacing-vertical: .8em;
+  --pico-line-height: 1.4;
+  --pico-font-weight: 550;
+  --pico-transition: .16s ease;
+}
+.pico a.start:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .pico { --pico-transition: 0s; }
+}

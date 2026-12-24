@@ -1,0 +1,51 @@
+/* Desktop surfaces and states match RuleCabinet. */
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --panel: #f5f5f5;
+  --control: #ededed;
+  --line: #e8e8e8;
+  --frame-line: #efefef;
+  --divider: #e4e4e4;
+  --field-line: #d0d0d0;
+  --control-edge: #808080;
+  --ink: #0a0a0a;
+  --muted: #595959;
+  --action-hover: #292929;
+  --action-pressed: #404040;
+  --accent-ink: #a43215;
+  --accent-ink-hover: #842610;
+  --selected: #fff2eb;
+  --focus: #b73517;
+  --negative: #8a242f;
+  --popover-shadow: #0000001c;
+  --dialog-shadow: #00000038;
+  --scrim: #00000055;
+  --brand-filter: brightness(0);
+  --provider-filter: none;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #191919;
+  --panel: #222222;
+  --control: #303030;
+  --line: #353535;
+  --frame-line: #2e2e2e;
+  --divider: #3b3b3b;
+  --field-line: #555555;
+  --control-edge: #8c8c8c;
+  --ink: #f2f2f2;
+  --muted: #b3b3b3;
+  --action-hover: #dedede;
+  --action-pressed: #c7c7c7;
+  --accent-ink: #ff9a70;
+  --accent-ink-hover: #ffb293;
+  --selected: #40291f;
+  --focus: #ff9a70;
+  --negative: #ffb1b9;
+  --popover-shadow: #00000055;
+  --dialog-shadow: #00000088;
+  --scrim: #00000099;
+  --brand-filter: brightness(0) invert(1);
+  --provider-filter: invert(1);
+}

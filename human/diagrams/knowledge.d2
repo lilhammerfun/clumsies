@@ -1,0 +1,29 @@
+...@theme
+
+vars.d2-config.title: "个人语义记忆的当前效力状态图"
+vars.d2-config.description: "推断经独立证实后生效。反证会暂停应用。撤销后只有本人重新明确要求或恢复使用，才建立新的有效版本。"
+direction: down
+
+start: "" {
+  shape: circle
+  width: 18
+  height: 18
+  style.fill: "#202124"
+  style.stroke: "#202124"
+}
+candidate: "候选" {width: 144; height: 74; style.border-radius: 10}
+active: "有效" {width: 144; height: 74; style.border-radius: 10; class: focus}
+unclear: "待澄清" {width: 144; height: 74; style.border-radius: 10}
+revoked: "已撤销" {width: 144; height: 74; style.border-radius: 10}
+
+start -> candidate: "提出推断"
+start -> active: "本人明确要求"
+candidate -> active: "独立证实"
+candidate -> unclear: "出现反证"
+candidate -> revoked: "本人撤销"
+active -> candidate: "支持减少"
+active -> unclear: "出现冲突"
+unclear -> active: "本人澄清"
+active -> revoked: "本人撤销"
+unclear -> revoked: "本人撤销"
+revoked -> active: "本人重新确认"

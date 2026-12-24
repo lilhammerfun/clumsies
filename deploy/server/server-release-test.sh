@@ -202,7 +202,7 @@ test_health_probe_survives_stale_host_dns() {
     exit 1
   }
   assert_present "curl:--fail --silent --show-error --max-time 8 --resolve app.clumsies.ai:443:127.0.0.1"
-  assert_present "curl:--fail --silent --show-error --max-time 8 https://app.clumsies.ai/api/v1/admin/health"
+  assert_present "curl:--fail --silent --show-error --max-time 8 https://app.clumsies.ai/health"
 }
 
 test_health_probe_skips_public_dns_when_edge_is_down() {
@@ -291,7 +291,7 @@ test_restore_internal_failures_and_cleanup_preserve_receipt() (
       'exec '*psql*pg_catalog.pg_tables*)
         [[ "$FAIL_POINT" != tables ]] || return 1
         printf '12\n' ;;
-      'exec '*psql*_sqlx_migrations*)
+      'exec '*psql*personal.schema_versions*)
         [[ "$FAIL_POINT" != migrations ]] || return 1
         printf '5\n' ;;
       'inspect '*'.State.Status'*) printf 'exited\n' ;;

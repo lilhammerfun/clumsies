@@ -17,18 +17,6 @@ dist/
 # Editor
 .vscode/
 .idea/
-xcuserdata/
-*.xcuserstate
-.derivedData/
-# XcodeGen output; keep only the SwiftPM lockfile.
-apps/macos/Clumsies.xcodeproj/*
-!apps/macos/Clumsies.xcodeproj/project.xcworkspace/
-apps/macos/Clumsies.xcodeproj/project.xcworkspace/*
-!apps/macos/Clumsies.xcodeproj/project.xcworkspace/xcshareddata/
-apps/macos/Clumsies.xcodeproj/project.xcworkspace/xcshareddata/*
-!apps/macos/Clumsies.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
-apps/macos/Clumsies.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/*
-!apps/macos/Clumsies.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 *.swp
 *.swo
 *~
@@ -65,3 +53,11 @@ GEMINI.md
 .env
 .env.local
 client_secret_*.json
+
+# Desktop generated resources
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/
+apps/desktop/test-results/
+apps/desktop/playwright-report/
+output/
+__pycache__/

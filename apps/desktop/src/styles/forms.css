@@ -1,0 +1,111 @@
+.signin, .first-run {
+  @apply relative flex h-full items-center justify-center overflow-y-auto;
+  padding: max(var(--caption-height), 20px) 24px;
+}
+.auth { @apply flex flex-col gap-2.5; width:min(344px,100%); margin-block:auto; }
+.auth h1 {
+  font-size: clamp(25px, 3.5vw, 30px);
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.3;
+  text-align: center;
+}
+.auth h1 { @apply mb-4 flex items-center justify-center gap-2.5; }
+.auth h1 img { @apply size-8; filter:var(--brand-filter); }
+.auth form { @apply grid gap-3; }
+.auth input[type=email] { height:42px; }
+.auth form > button { @apply mt-2; }
+.auth button[data-provider=github] img { filter:var(--provider-filter); }
+.auth .loading { @apply p-0; }
+.auth small { @apply leading-6; }
+.auth > small { @apply mt-2 text-xs; }
+.code-header { @apply mt-2 flex items-center justify-between; }
+.login-divider { @apply flex items-center gap-4 py-1 text-xs text-muted-foreground; }
+.login-divider::before,.login-divider::after { content:''; @apply h-px flex-1 bg-border; }
+.setup-card {
+  @apply w-full max-w-[480px] border bg-popover px-6 pt-6 pb-3;
+  margin-block:auto;
+}
+.setup-card h1 { @apply mb-2 text-xl tracking-tight; font-weight:620; }
+.setup-step { @apply grid grid-cols-[24px_minmax(0,1fr)_auto] items-center gap-3 py-5; }
+.setup-step + .setup-step { @apply border-t; }
+.setup-number { @apply grid size-6 place-items-center border border-input text-xs font-medium tabular-nums text-muted-foreground; }
+.setup-number[data-done="true"] { @apply border-transparent bg-primary text-primary-foreground; }
+.setup-number svg.tabler-icon { stroke-width:2.25; }
+.setup-text h2 { @apply text-[15px] leading-6 tracking-normal; }
+.setup-text p, .setup-wait, .extraction-state { @apply text-[13px] leading-5 text-muted-foreground; overflow-wrap:anywhere; }
+.setup-text p { @apply mt-0.5; }
+.host-options { @apply flex flex-wrap items-center gap-2; }
+.setup-card footer { @apply flex flex-wrap items-center justify-end gap-1 border-t pt-3; }
+.setup-card footer button:first-child:not(:only-child) { @apply mr-auto; }
+.setup-wait, .extraction-state { @apply border-t py-3; }
+.panel .extraction-state { @apply mt-2 px-2; }
+.model-form { @apply mt-4; }
+.model-form small, .model-permission small, .model-endpoint small { @apply block text-[13px] leading-5 text-muted-foreground; }
+.model-form > small { @apply mt-3; }
+.model-form .actions { @apply mt-5; }
+.model-permission { @apply mt-4 grid min-w-0 gap-4; overflow-wrap:anywhere; }
+.model-permission p { @apply text-sm leading-6 text-muted-foreground; }
+.model-permission .actions { @apply mt-1 flex-wrap; }
+.model-endpoint { overflow-wrap:anywhere; }
+@media (max-width:510px) {
+  .first-run { @apply px-3; }
+  .setup-card { @apply px-4; }
+  .setup-step { @apply grid-cols-[24px_minmax(0,1fr)] gap-2; }
+  .setup-step > :last-child { @apply col-start-2 justify-self-start; }
+}
+.overlay.preferences {
+  @apply grid overflow-hidden p-0;
+  width:min(680px,calc(100vw - 56px));
+  height:min(640px,calc(100vh - 64px));
+  grid-template-columns:170px 1fr;
+}
+.preferences aside { @apply flex flex-col gap-0.5 border-r bg-background px-3 py-5; }
+.scope-note { @apply mt-auto px-2 text-xs leading-5; }
+.preferences aside h2 { @apply mb-3 px-2.5; }
+.preferences aside button { @apply justify-start text-muted-foreground; }
+.preferences aside button:is(:hover,[aria-pressed='true']) { @apply text-foreground; }
+.preferences aside button[aria-pressed='true'] { @apply bg-accent; }
+.panel { @apply min-w-0 overflow-y-auto px-5 pb-6; overflow-wrap:anywhere; }
+.panel-close { @apply sticky top-0 z-10 flex justify-end bg-popover pt-2; }
+.panel > small { @apply mt-3 block px-2.5; }
+.setting + .setting, .budget + .setting { margin-top: 4px; }
+.setting { @apply flex items-center justify-between gap-6; }
+.setting > div:first-child { @apply flex min-w-0 flex-col gap-0.5; }
+.setting small,.budget small,.budget p { @apply text-[13px] leading-5 text-muted-foreground; }
+.budget label { @apply font-medium; }
+.budget .row { @apply my-2; }
+.budget .row input { @apply h-9 w-24 tabular-nums; }
+.budget small.red { @apply text-destructive; }
+.field-label { @apply flex flex-col gap-1.5 text-sm font-medium; }
+.edit-form { @apply mt-3 flex flex-col gap-3; }
+.edit-form textarea { @apply min-h-14 py-1.5; }
+.edit-form input { @apply h-9 py-1.5; }
+.edit-form .actions { @apply mt-1; }
+.edit-form details[open] { @apply space-y-3; }
+.edit-form summary { @apply text-[13px] text-muted-foreground; }
+@media (max-width: 920px) {
+  .panel { @apply px-3; }
+  .overlay.preferences { grid-template-columns:170px 1fr; }
+  .setting { @apply gap-4; }
+}
+@media (max-height: 540px) {
+  .overlay.dialog:has(.model-form) { @apply p-4; }
+  .model-form, .model-form .actions { @apply mt-2; }
+  .model-form fieldset, .model-form fieldset .grid { @apply gap-2; }
+  .model-form input { @apply h-8; }
+  .model-form .field-label { @apply gap-1; }
+}
+@media (max-height: 680px) {
+  .signin { @apply py-6; }
+  .signin > .brand { top:24px; }
+  .auth { @apply gap-2; }
+  .auth h1 { @apply mb-1 text-2xl; }
+  .auth form { @apply gap-2; }
+}
+@media (max-width: 620px) {
+  .auth { width:min(100%,360px); margin-inline:auto; }
+  .overlay.preferences { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; width:calc(100vw - 20px); }
+  .preferences aside { @apply flex-row overflow-auto border-b border-r-0 p-2; }
+  .preferences aside h2,.scope-note { display:none; }
+}

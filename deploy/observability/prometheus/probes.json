@@ -1,7 +1,7 @@
 [
   {
     "targets": [
-      "https://app.clumsies.ai/api/v1/admin/health"
+      "https://app.clumsies.ai/health"
     ],
     "labels": {
       "job": "blackbox-public",

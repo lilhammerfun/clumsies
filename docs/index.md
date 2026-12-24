@@ -1,46 +1,40 @@
----
-title: Start with Clumsies
-description: Find a reading route for using Clumsies, understanding its design, or developing and operating it.
----
-# Start with Clumsies
+# Introduction
 
-Clumsies gives a team a shared collection of **Memory**: reusable knowledge that coding agents can find and use. A Project selects the knowledge relevant to its work. Proposed edits become Drafts, and people review and publish them before the shared version changes. [阅读中文文档](/zh/).
+> [!WARNING]
+> **Do not use this version.** The 0.21 rewrite is experimental. Do not install it, connect your everyday agents, import real conversations, or open an existing library with it.
 
-Choose a route below. You can learn the design without installing the App, or try the workflow and return to the explanations as questions arise.
+Starting with 0.21, Clumsies is moving from a shared Markdown library for teams to personal memory for AI agents. The organization, draft, review and publishing workflow from 0.20 has left the main branch. Each account now has a personal graph of facts, preferences and instructions drawn from authorized conversations, with sources, project scope and validity dates.
 
-## Use Clumsies with your team
+Keep a separate backup of your existing data. There is no automatic migration from team libraries to personal memory. See the [0.20.9 documentation snapshot](https://github.com/lilhammerfun/clumsies/tree/v0.20.9/docs) for the previous design.
 
-Start with the [quickstart](/quickstart/). Create a project, select an existing organization Memory, let Codex use it, explicitly request a change, and review and publish that change.
+Clumsies is free and open source under the MIT license. Memory extraction can use a local model or an external provider. External providers may receive conversation content and charge for usage.
 
-**Result:** Codex uses the knowledge selected for your project, and you can tell a saved proposal from a published team update. The tutorial follows Payments, the practice repository `clumsies-demo`, and `deployment-rollback.md`.
+## Find a memory in the graph
 
-Already working in a project? Open [Task guides](/guides/) to select just the task you need.
+Press `⌘ K` or `Ctrl K` and enter a name, alias or phrase. Select a result with the arrow keys and press Enter to locate it. Search covers memories beyond the current view. The desktop interface is in Chinese.
 
-## Understand the design
+[![Objects and relationships in the memory graph](/space.png)](/space.png)
 
-This route is for a reader who wants to understand how the project is built. Begin with [Meet Clumsies](/overview), then follow:
+Take the example “Glimpse uses Tauri.”
 
-| Read | Question it answers |
-| --- | --- |
-| [System architecture](/architecture) | What do the App, local daemon, Server, and agent integration each own? |
-| [Core data structures](/data-model) | How are Memory, Draft, Review, and versions represented and connected? |
-| [End-to-end flows](/flows) | How does data move through retrieval, local edits, synchronization, and publication? |
-| [Domain interfaces](/reference/domain-api) | Which boundary does an operation cross, and which interface handles it? |
+- **Select Tauri** to see its connections. Follow the lines to find other projects that use it.
+- **Select the line labeled 使用 (uses)** to inspect the relationship. Expand the source in the right panel to check the original wording. Select **打开对话** to read the surrounding conversation.
+- **Drag a node** to reposition it, drag the canvas to pan, or scroll to zoom. Lines represent relationships. Two nodes can sit close together without sharing a connection.
 
-**Result:** You can explain where data lives, which version a reader sees, and why saving, synchronizing, and publishing are different outcomes. Use the [Glossary](/glossary) for unfamiliar terms; subsystem details remain available in the sidebar.
+## Check an answer
 
-## Integrate, operate, or develop Clumsies
+The graph shows what the agent understood. If you said “We use SQLite only for testing” and the memory omits “only for testing,” [correct the memory](./guides/memory). The original message stays intact.
 
-Choose the part of the system you are responsible for:
+If the memory looks right, open **筛选记忆 → 对话** (Filter → Conversations), select the question and expand **检索记录** (recall history). Check what Clumsies supplied, then compare it with the answer and any usage report to see what the agent used.
 
-| Your work | Reading route | Expected result |
-| --- | --- | --- |
-| Build an integration | [Domain interfaces](/reference/domain-api) → [MCP](/mcp) or [HTTP](/reference/http-api) | Find the right operation, inputs, permissions, and error handling |
-| Operate a team service | [Deployment](/guides/deploy-for-an-org) → [Authentication](/reference/auth) → [Troubleshooting](/guides/troubleshooting) | Configure access and locate the cause of an operational problem |
-| Change the implementation | [Codebase map](/repos) → [Development workflow](/guides/development-workflow) | Find the relevant code and run an isolated development instance |
+## Manage your library
 
-The [reference index](/reference/) is for looking up contracts. The [task guides](/guides/) are for completing a specific job. Historical designs and dated performance evidence are under Development and maintenance.
+- [Sync memories to another computer](./server)
+- [Limit when an instruction applies](./guides/projects)
+- [Keep a summary, delete a transcript or revoke an instruction](./guides/memory)
+- [Understand how feedback affects recall](./architecture)
+- [Troubleshoot missing memories and sync issues](./performance/observability-runbook)
 
-## Before using the App
+## Engineering
 
-**WIP:** the native App is still in development. Check [Get the App](/quickstart/install) for current availability, then [Connect to your organization](/quickstart/connect). Installation and sign-in are preparation for the tutorial; they are not required for reading the design documentation.
+[System architecture](./technical/) traces a prompt through the local service. To audit an assertion, start with [facts, sources and versions](./technical/graph). To investigate a missed result, inspect the [retrieval stages and time budget](./technical/retrieval), then check the [regression cases](./technical/evaluation).

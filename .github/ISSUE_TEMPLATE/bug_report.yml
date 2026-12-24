@@ -34,7 +34,7 @@ body:
     attributes:
       label: Environment
       description: OS, architecture, installation method, and relevant server or daemon details
-      placeholder: macOS 15.6, Apple Silicon, release build, self-hosted server
+      placeholder: Windows 11 x64, NSIS installer, self-hosted server
     validations:
       required: true
 

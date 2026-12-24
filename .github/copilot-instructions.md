@@ -1,6 +1,6 @@
 # Code Review Instructions
 
-> Development workflow is documented in `docs/guides/development-workflow.md`; reviews should follow its worktree rules.
+> Use the build instructions in `README.md` and exercise both desktop and host entry points.
 
 ## Review Priorities
 
@@ -19,23 +19,11 @@
 
 ## Active runtime conventions
 
-- `cargo fmt --all --check`, `cargo test --workspace`, and daemon clippy gates must pass.
-- The resident daemon is the only owner of SQLite, model state, and background workers.
-- `clumsiesd mcp serve` is a stdio proxy; it uses typed XPC and must not construct `DaemonState`.
-- MCP schemas, argument validation, and domain conversion live in Rust. Do not add an untyped JSON tunnel.
-- Proxy stdout is protocol-only. Diagnostics go to bounded, privacy-safe logging.
-- Adapter entries must point to the signed bundled `clumsiesd`; no PATH, worktree build, or archived CLI fallback is allowed.
-
-## Retired Zig history
-
-The former Zig CLI source is intentionally absent from the active tree. Its
-last active snapshot remains recoverable from Git commit
-`4b18f7947a977dbc6b62f560b698dc992597f19d`. Do not import or reuse that code
-as an active compatibility layer without an explicit product migration.
-
-## Compatibility
-- No backward compat layers or deprecated wrappers; modify interfaces directly; delete unused code
+- Run `cargo fmt --all --check`, workspace tests and Clippy with warnings denied. Run the desktop checks and Vitest suite for every UI change.
+- Only `clumsiesd` opens personal HawDB files. The Tauri shell, CLI and MCP adapter share the typed local bridge. A user session never selects another owner's database.
+- MCP uses `clumsies mcp --host codex` over stdio. Keep stdout protocol-only. Never pass private messages, credentials or model output to logs.
+- Cloud handlers authenticate the owner before reading or writing a library. Test stale edits, replay and offline deletion acknowledgments.
 
 ## Testing
 - E2E tests must isolate HOME to a temp directory with cleanup trap
-- Tests must not mutate the installed App, daemon, LaunchAgent, Adapter config, or user database unless the test explicitly owns and restores that environment
+- Tests must not mutate the installed App, daemon, host config, or user database unless the test explicitly owns and restores that environment

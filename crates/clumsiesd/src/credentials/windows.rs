@@ -15,9 +15,7 @@ fn vault_error(operation: &str) -> CredentialStoreError {
 
 impl SystemCredentialStore {
     fn target_name(&self) -> Result<Vec<u16>, CredentialStoreError> {
-        let root = crate::config::daemon_root_dir()
-            .map_err(|e| CredentialStoreError::new(e.to_string()))?;
-        let identity = format!("{}:{}:{}", self.service, self.account, root.display());
+        let identity = format!("{}:{}", self.service, self.account);
         Ok(
             format!("Clumsies/{:x}", Sha256::digest(identity.as_bytes()))
                 .encode_utf16()
@@ -27,8 +25,8 @@ impl SystemCredentialStore {
     }
 }
 
-impl CredentialStore for SystemCredentialStore {
-    fn load(&self) -> Result<Option<ServerCredentials>, CredentialStoreError> {
+impl<T: Serialize + DeserializeOwned> CredentialStore<T> for SystemCredentialStore {
+    fn load(&self) -> Result<Option<T>, CredentialStoreError> {
         let target = self.target_name()?;
         unsafe {
             let mut credential = std::ptr::null_mut();
@@ -56,13 +54,13 @@ impl CredentialStore for SystemCredentialStore {
         }
     }
 
-    fn replace(&self, credentials: &ServerCredentials) -> Result<(), CredentialStoreError> {
+    fn replace(&self, credentials: &T) -> Result<(), CredentialStoreError> {
         let mut target = self.target_name()?;
         let mut bytes = serde_json::to_vec(credentials)
             .map_err(|_| CredentialStoreError::new("Could not encode credentials"))?;
         if bytes.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
             return Err(CredentialStoreError::new(
-                "Session exceeds the Windows credential vault size limit",
+                "Value exceeds the Windows credential vault size limit",
             ));
         }
         let credential = CREDENTIALW {
@@ -102,13 +100,17 @@ mod tests {
     use super::*;
     #[test]
     fn vault_roundtrip_isolated_identity_and_delete() {
-        let store =
-            SystemCredentialStore::new(format!("test-{}", uuid::Uuid::new_v4()), "test-session");
+        let store = SystemCredentialStore::personal(
+            &std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()),
+        );
+        let store: &dyn CredentialStore = &store;
         assert_eq!(store.load().unwrap(), None);
         let value = ServerCredentials {
             server_url: "https://example.invalid".into(),
             access_token: "test-access".into(),
-            refresh_token: Some("test-refresh".into()),
+            account: Id::new_v4(),
+            username: "owner".into(),
+            expires_at: 42,
         };
         store.replace(&value).unwrap();
         assert_eq!(store.load().unwrap(), Some(value.clone()));

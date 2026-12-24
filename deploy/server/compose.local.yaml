@@ -1,0 +1,64 @@
+# Internal Linux image checks. Supply the same authentication settings as the hosted API.
+name: clumsies-personal
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: clumsies
+      POSTGRES_USER: clumsies
+      POSTGRES_PASSWORD_FILE: /run/private/password
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        if [ ! -s /run/private/password ]; then
+          test ! -f /var/lib/postgresql/data/PG_VERSION || { echo "Restore the original database key volume" >&2; exit 1; }
+          od -v -A n -t x1 -N 32 /dev/urandom | tr -d '[:space:]' > /run/private/new
+          test "$$(wc -c < /run/private/new)" -eq 64
+          chmod 0444 /run/private/new
+          mv /run/private/new /run/private/password
+        fi
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - db-key:/run/private
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "clumsies", "-d", "clumsies"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+  server:
+    image: clumsies/personal-server:__VERSION__-__ARCH__
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export DATABASE_URL="postgres://clumsies:$$(cat /run/private/password)@postgres:5432/clumsies"
+        exec clumsies-server
+    environment:
+      CLUMSIES_SERVER_ADDR: 0.0.0.0:8080
+      CLUMSIES_PUBLIC_ORIGIN: ${CLUMSIES_PUBLIC_ORIGIN:-https://app.clumsies.ai}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      CLUMSIES_EMAIL_FROM: ${CLUMSIES_EMAIL_FROM:-}
+      CLUMSIES_EMAIL_CODE_SECRET: ${CLUMSIES_EMAIL_CODE_SECRET:-}
+      CLUMSIES_GOOGLE_CLIENT_ID: ${CLUMSIES_GOOGLE_CLIENT_ID:-}
+      CLUMSIES_GOOGLE_CLIENT_SECRET: ${CLUMSIES_GOOGLE_CLIENT_SECRET:-}
+      CLUMSIES_GITHUB_CLIENT_ID: ${CLUMSIES_GITHUB_CLIENT_ID:-}
+      CLUMSIES_GITHUB_CLIENT_SECRET: ${CLUMSIES_GITHUB_CLIENT_SECRET:-}
+    volumes:
+      - db-key:/run/private:ro
+    ports:
+      - "127.0.0.1:${CLUMSIES_SERVER_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8080/health"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  db-data:
+  db-key:

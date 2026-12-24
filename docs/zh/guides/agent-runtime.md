@@ -1,55 +1,84 @@
-# 接入编码 Agent
+# 接入智能体
 
-Windows/Linux 请用 [CLI 接入指南](/zh/guides/cli-commands)：通过 `clumsies agent enable` 启用宿主、绑定工作目录，再重连宿主。以下 App 操作适用于 macOS。
+> [!WARNING]
+> 实验版，请勿使用。本文仅供开发者使用虚构数据进行隔离测试。
 
-本篇介绍怎样在 Mac 上启用或修复 Agent 集成。想跟着实例走完整流程，请读[在 Codex 中使用项目记忆](/zh/quickstart/use-with-agent)。
+登录后，在「设置记忆空间」中选择接入的应用和语言模型。应用负责提供对话，模型从中提取对象和关系。每台电脑上的每个账号分别授权。
 
-集成让 Agent 能调用 Clumsies 工具，仓库绑定决定这些工具可以访问哪个 Project。两项都完成后，Agent 才能使用项目知识。
+[![Codex 已接入，下一步可连接语言模型](/setup.png)](/setup.png)
 
-## 开始前
+## 在日常对话中使用
 
-- 打开 Clumsies，登录组织。
-- 安装需要使用的 Agent 宿主。Codex 集成需要 macOS Codex App。
-- [把仓库绑定到 Project](/zh/quickstart/create-project)，再[选择项目需要的组织 Memory](/zh/quickstart/select-memory)。
+1. 选择 Codex 或 Claude Code，核对将要修改的文件，点「允许接入」。已有图谱时从头像打开「设置 → 接入与导入」。
+2. 如果应用提示授权，请核对命令是否指向本机安装的 `clumsies hook`，确认无误后再允许。已信任的命令无需重复确认。
+3. 开启「记录新对话」后，在应用里提问。在 Clumsies 顶部选择「筛选记忆 → 对话」，查找刚才的提问。开启检索后，展开该提问的「检索记录」可以查看本次提供的记忆。没有匹配的记忆时，结果为空。
 
-## 启用集成
+如果移动了安装目录，点「重连」更新命令路径。选择「断开」可停止接入，已有记忆会保留，可在[记忆详情](./memory)单独处理。
 
-打开 **Settings → Agents**，在 **Agents on This Mac** 中勾选要使用的宿主。Clumsies 为当前 macOS 用户安装集成，各个 Project 共用，无需重复安装。
+| 应用 | 默认配置文件 | 指定其他目录的环境变量 |
+| --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/hooks/) | `~/.codex/hooks.json` | `CODEX_HOME` |
+| [Claude Code](https://code.claude.com/docs/en/hooks) | `~/.claude/settings.json` | `CLAUDE_CONFIG_DIR` |
 
-首次启动时，**Connect Your Agents** 提供相同的选择，默认勾选 Codex。点击 **Install and Continue** 完成设置，也可以选 **Set Up Later**，以后再从 Settings 进入。
+Clumsies 会保留配置文件中的其他设置。开启记忆检索后，每次提交问题，应用都会通过 `UserPromptSubmit` 调用本机服务。服务会核对当前账号、权限和记忆的适用条件。应用在本轮第一次请求模型前，通过 `additionalContext` 收到相关记忆。日常使用无需安装插件、调用 Skill 或配置 MCP。连接中断时仍可继续对话。
 
-Codex 下方应显示 **Plugin installed and enabled**。如果显示 **Will install when Codex is available**，先安装 Codex App；如果显示 **Plugin needs repair** 或 **Plugin not installed**，点击 **Repair Selected Integrations**，再检查状态。
+允许记录对话时，同一会话连续命中同一版本的长期记忆，后续提问可只传引用。会话恢复或压缩触发 `SessionStart` 时，Clumsies 会清除复用记录，下次提问命中时重新提供正文。已发给应用的内容仍可能出现在聊天历史中。
 
-## 开始一个新任务
+允许记录时，应用发回的工具状态和最终回答会保存在对应经历里。只有应用报告了实际使用情况，「检索记录」里才会显示是否采用。
 
-安装或更新 Codex 插件后，重启 Codex，从绑定的仓库开始新任务。已有任务仍使用之前的插件快照。
+项目身份和适用范围会影响提供的内容。参见[跨项目使用记忆](./projects)。
 
-Activity 直接读取 Codex 和 DSH 会话日志，将 Memory 调用关联到本地检索历史，不需要生命周期 Hook。
+## 连接语言模型 {#model}
 
-Clumsies 会在任务启动时和每次工具调用时检查目录绑定。未绑定目录不能使用 App 窗口里当前选中的 Project。Git worktree 可以通过主仓库的绑定解析 Project。MCP 连接保留启动目录，Shell 中的 `cd` 不会切换它。路由和升级细节见[工作目录绑定](/zh/guides/workspace-binding)。
+1. 点「连接模型」，或从头像打开「设置 → 语言模型」。若提取已暂停，在「记忆权限」开启「记录新对话」和「保留对话原文」。
+2. 选择 DeepSeek、OpenAI 或兼容 OpenAI 的自定义服务，填写模型名称和密钥。自定义服务需填写完整的 Chat Completions 地址。仅本机回环地址允许 HTTP。服务无需认证时可留空密钥。
+3. 点「测试连接」。Clumsies 用虚构示例检验模型能否识别两端的对象和关系。测试可能产生费用，不会读取对话内容发送给服务商，也不会往图谱里写入示例。
+4. 核对模型与接收地址。选择「仅处理新消息」即可开始。需要提取过去的内容时，核对对话和用户消息数量，开启「同时处理已有的…段对话」，再点「启用并处理已有对话」。服务商可能按用量计费。
 
-## 确认连接成功
+可随时在「设置 → 语言模型」中处理尚未提取的对话、重试失败的消息、更换模型或断开连接。断开会取消待处理任务并移除通过桌面端保存的密钥。已有记忆会保留，已经发出的内容无法收回。
 
-针对 Project 已选中的一篇文档，向 Agent 提出具体问题。检查 Clumsies **memory** 工具的实际结果，确认来源路径和内容符合预期。
+**为什么有对话，图谱还是空的？** 对话是来源。只有生效的关系才会显示为连线。模型提出的关系可能需要另一段独立对话佐证。在设置中先检查接入与提取进度，再从搜索框查找对话或待确认的内容。
 
-集成说明会要求 Codex 在开始实质工作时检索相关知识。如果没有发生检索，可以明确请它使用 Clumsies，再检查工具调用。仅有“已使用记忆”的回答不足以证明连接成功。[Codex 教程](/zh/quickstart/use-with-agent)提供了示例和预期结果。
+## 导入已有对话
 
-首次使用会下载本地检索模型，并准备 Project 索引。准备期间可能返回 `search_model_preparing`；等待完成后重试。模型会保存在本机，供后续复用。
+选择「设置 → 接入与导入 → 导入会话」，每次选取一个 Codex 或 Claude Code 的 JSONL 文件。导入前检查原文保留、摘要同步和反馈分析权限。导入的对话只在你主动选择处理已有对话时才会发给知识提取模型。Clumsies 只读取所选文件。
 
-## 连接失败时
+工具调用只保留工具名和状态。参数、终端输出和隐藏推理不导入，用户发言和可见回答里直接写出的内容仍会保留。结果会区分新写入、重复、跳过、无效行和仅保留片段的记录。中断后可以重试，已识别的相同事件只计入一次。导入旧对话不会重新执行里面的操作。
 
-| 现象 | 检查方法 |
-| --- | --- |
-| Codex 任务没有 Clumsies 工具 | 检查插件状态，重启 Codex，再创建新任务。 |
-| 提示仓库未绑定 | 把当前任务实际使用的目录绑定到目标 Project。 |
-| 更新后提示运行时版本不匹配 | 更新 Clumsies 后重新连接 Agent 集成；宿主不支持重连时再重启宿主。相同协议允许不同构建通信，不兼容请求在执行前拒绝。 |
-| 检索仍在准备，或找不到某篇文档 | 检查模型准备、同步状态，以及 Project 是否选中了该 Memory。 |
-| 检索成功，但没有活动记录 | 检查绑定目录是否有受支持的 Codex 或 DSH 会话日志，且其中包含 Clumsies 检索调用。 |
+## 可选的记忆查询与使用反馈
 
-仍然失败时，按[排查问题](/zh/guides/troubleshooting)收集对应诊断信息。
+需要追查来源或报告采用情况时，可以为 Codex 配置 MCP。插件中的 `personal-memory` Skill 只在显式调用时使用，无需在对话开始时调用。
 
-## 其他宿主
+先在 Clumsies 中授权 Codex。将 `clumsies` 和 `clumsiesd` 放在同一个目录，并确保 Codex 能通过 `PATH` 找到 `clumsies`。使用仓库里的 `packages/clumsies/mcp.json` 为 Codex 配置 MCP。安装插件本身不会授予记忆访问权限。
 
-Settings 也提供 Claude Code、opencode、Antigravity 和 dsh。dsh 显示 **Enabled; MCP profile setup required** 时，还需要在用户维护的 profile 中注册 MCP，详见 [DSH 集成](/zh/guides/dsh-integration)。
+```json
+{"mcpServers":{"clumsies":{"command":"clumsies","args":["mcp","--host","codex"]}}}
+```
 
-[适配器参考](/zh/adapter)列出了各宿主的 MCP 配置和 profile 要求；维护集成时查阅该页。Memory 工具本身的契约见 [MCP 参考](/zh/mcp)。
+`memory_recall` 按当前任务召回，`memory_observe` 记录可见事件，`memory_adopt` 报告确实使用过的依据，`memory_learn` 提交有来源的推断。工具不能替你更改权限、删除经历或把模型推断声明为你亲口说过的要求。
+
+## 配置可选的分析服务
+
+本机规则可以识别一部分明确的要求、反馈和事实，例如人物开发了哪个项目、项目使用了什么技术。若只想改善相似说法的匹配，在「设置 → 检索与保留」打开「按意思查找记忆」。首次需联网下载约 412 MiB 模型，向量计算和重排在本机执行。
+
+需要判断复杂反馈或归纳多段经历时，可单独配置以下任一服务。先确认服务接收和保存个人信息的范围。
+
+| 用途 | 本机后台进程读取的环境变量 | 允许发送的内容 |
+| --- | --- | --- |
+| [SystemOne 快速判断](../technical/ingestion#decision) | `CLUMSIES_SYSTEMONE_URL` 指向支持 Choice 和 Score 的完整接口。`CLUMSIES_SYSTEMONE_MODEL` 指定模型，固定模型的兼容服务可省略。按需设置 `CLUMSIES_SYSTEMONE_API_KEY` | 判断反馈时发送任务目标、上次行动、已知结果与预期、本次回复的片段。判断同名歧义时只发送当前消息开头最多 480 个字符，不附候选人名单 |
+| 知识提取 | 可在[桌面端连接](#model)，也可用 `CLUMSIES_EXTRACTOR_URL`、`CLUMSIES_EXTRACTOR_MODEL` 和可选的 `CLUMSIES_EXTRACTOR_API_KEY` 预设连接，再在桌面端测试和授权 | 一条获准处理的用户消息，可附带至多两段已授权的相关经历中的用户消息。每条最多 1,400 字符，带来源标识和事件时间 |
+
+在纯 CPU 服务器上运行 SystemOne 时，设置 `CLUMSIES_SYSTEMONE_MODE=background`。本机先决定是否补查，宿主可以立即继续。后台复核可能耗时数秒，结果只影响今后哪些经历更容易被想起。队列已满、服务不可用或进程退出时，保留本机判断。
+
+未设置此变量时使用 `inline`，适用于能在几十毫秒内响应的服务。本机最多等待 100 毫秒，且不超过检索预算的四分之一。
+
+后台抽取先识别实体和候选偏好。至少两个实体能在当前用户原文中核对时，服务会再次检查授权和证据版本，再发送当前消息片段、实体名称、类型和参考时间以提取关系。项目目录和仓库指纹不作为附加元数据发送。每次请求上限为 60 秒，提交问题的 Hook 不等待这个过程。
+
+在 macOS 和 Linux 上，从桌面启动时可以用 `~/.config/clumsies/systemone.env` 提供 SystemOne 配置。每行写一项 `变量名=值`，可加 `export` 前缀。文件仅接受上面的四个 SystemOne 变量，应由本人持有，权限设为 `0600`。只要启动环境指定了其中任意一项，后台进程就忽略整个文件，避免将密钥发送到其他地址。自定义 `CLUMSIES_HOME` 的实例和隔离预览也跳过这个文件。Windows 请使用进程环境变量。
+
+1. 关闭桌面窗口，运行 `clumsies stop`。保存配置文件或为启动 `clumsiesd` 的进程设置环境变量。使用 HTTPS，只有回环地址可用 HTTP。URL 不含登录信息、查询参数或片段。需要凭据时由本机密钥管理工具注入，服务收到 Bearer 令牌。
+2. 运行 `clumsies --json status`。登录后，`system_one` 和 `system_one_mode` 显示反馈服务地址和运行方式。语言模型可用时，`model` 包含接收方、模型名、连接授权和任务数。`extractor` 只显示已启用的提取服务地址。
+3. 在「设置 → 记忆权限」中打开「记录新对话」和「保留对话原文」。使用 SystemOne 时，核对接收方并打开「分析对话反馈」。后台模式只复核已接入应用的新回复，即时模式也可处理导入的对话。知识提取需要[单独授权](#model)。
+4. 关闭「分析对话反馈」可停用 SystemOne。更改预设服务地址或模型后重启后台进程，重新核对相应授权。仅轮换密钥无需重新授权。
+
+本机后台进程从桌面端或命令行启动。重启后若未读取到预期配置，可按[运行排查指南](../performance/observability-runbook)检查启动环境和日志。
