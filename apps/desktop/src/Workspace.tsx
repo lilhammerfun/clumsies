@@ -6,14 +6,14 @@ import {
 } from '@tabler/icons-react'
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import type { GraphTarget } from './data/contracts'
+import type { Id } from './data/contracts'
 import { Brand, Failure, IconButton, Loading } from './shared/controls'
 import { FirstRun } from './library/FirstRun'
 import { Preferences, type Section } from './preferences/Preferences'
 import { AccountMenu } from './account/AccountMenu'
 import { Search, type SearchHandle } from './space/Search'
-import { useSpace, type View } from './space/useSpace'
-import { Inspector } from './detail/Inspector'
+import { useGraphSelection } from './space/useGraphSelection'
+import { Inspector, Conversation } from './detail/Inspector'
 
 const MapCanvas = lazy(() => import('./space/MapCanvas'))
 
@@ -23,43 +23,39 @@ const IconNodeDetails = createReactComponent('outline', 'node-details', 'NodeDet
   ['path', { d: 'M12 7h9.25M12 17h9.25', key: 'lines' }],
 ])
 
-const overview: View = { page: 0, offsets: [] }
-
 export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [preferences, setPreferences] = useState<Section>()
   const [notice, setNotice] = useState('')
   const search = useRef<SearchHandle>(null)
-  const [trail, setTrail] = useState<View[]>([overview])
+  const [conversation, setConversation] = useState<Id>()
   const inspectorId = useId()
   const [collapsed, setCollapsed] = useState(false)
-  const [request, locate] = useState(0)
-  const focus = trail.at(-1)?.target
-  // Reading the original conversation changes the panel only.
-  const view = trail.findLast((v) => v.target?.kind !== 'experience')!
-  const { scene, graphFocus, branch, busy, error, retry, next, page, count } = useSpace(view)
+  const graph = useGraphSelection()
+  const {
+    scene,
+    focus,
+    graphFocus,
+    point,
+    request,
+    reviewMemory,
+    busy,
+    error,
+    retry,
+    hasMore,
+    forward,
+    page,
+    pager,
+    count,
+    reset,
+    clear: close,
+  } = graph
+  function removed(message: string) {
+    setConversation(undefined)
+    reset()
+    setNotice(message)
+  }
 
-  function open(target: GraphTarget, follow = false) {
-    setCollapsed(false)
-    setTrail((current) => {
-      const entry = { target, page: 0, offsets: [0] }
-      if (!follow && target.kind !== 'experience') return [current[0], entry]
-      const earlier = current.findIndex((v) => v.target?.id === target.id)
-      return earlier < 0 ? [...current, entry] : current.slice(0, earlier + 1)
-    })
-    if (target.kind !== 'experience') locate((n) => n + 1)
-  }
-  function updateView(change: Partial<View>) {
-    setTrail((current) => current.map((v) => (v === view ? { ...v, ...change } : v)))
-    locate((n) => n + 1)
-  }
-  function close() {
-    setTrail((current) => current.slice(0, 1))
-  }
-  function reset() {
-    setTrail([overview])
-    locate((n) => n + 1)
-  }
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -71,6 +67,7 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
       )
         return
       if (event.key === 'Escape') {
+        if (event.target instanceof Element && event.target.closest('.graph-host')) return
         if (event.target !== input.current && !document.querySelector('[role="listbox"]')) close()
       } else if (event.metaKey || event.ctrlKey) {
         const key = event.key.toLowerCase()
@@ -87,7 +84,7 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
     // Base UI can unmount a popup before the same Escape reaches the bubble phase.
     window.addEventListener('keydown', shortcut, true)
     return () => window.removeEventListener('keydown', shortcut, true)
-  }, [preferences])
+  }, [preferences, close])
   useEffect(() => {
     if (!notice) return
     const timer = window.setTimeout(() => setNotice(''), 3600)
@@ -98,7 +95,19 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
     <div className="workspace">
       <header className="topbar" data-tauri-drag-region="deep">
         <Brand />
-        <Search ref={search} input={input} select={(item) => open(item.target)} clear={reset} />
+        <Search
+          ref={search}
+          input={input}
+          select={({ target }) => {
+            if (target.kind === 'experience') return setConversation(target.id)
+            setCollapsed(false)
+            graph.show(target)
+          }}
+          clear={reset}
+          subject={
+            focus?.kind === 'entity' && point ? { id: focus.id, name: point.label } : undefined
+          }
+        />
         <div className="workspace-actions" data-tauri-drag-region="false">
           {focus && (
             <Button
@@ -125,33 +134,59 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
                 scene={scene}
                 busy={busy}
                 focus={graphFocus}
+                reviewMemory={reviewMemory}
+                pulse={graph.pulse}
                 inspectorOpen={!!focus && !collapsed}
                 request={request}
-                select={(target) => open(target, true)}
+                toggleFocus={graph.single ? graph.associations : graph.isolate}
+                select={(target) => {
+                  setCollapsed(false)
+                  graph.inspect(target)
+                }}
                 clear={close}
               />
+              {pager && !busy && (
+                <div className="memory-pager" role="group" aria-label="切换记忆">
+                  <IconButton
+                    label="上一条记忆"
+                    icon={IconChevronLeft}
+                    disabled={pager.index === 0}
+                    onClick={() => pager.select(pager.index - 1)}
+                  />
+                  <span aria-live="polite">
+                    {pager.index + 1} / {pager.count}
+                  </span>
+                  <IconButton
+                    label="下一条记忆"
+                    icon={IconChevronRight}
+                    disabled={pager.index + 1 === pager.count}
+                    onClick={() => pager.select(pager.index + 1)}
+                  />
+                </div>
+              )}
               {busy && (
                 <IconLoader2
                   className="spin absolute bottom-8 left-8 text-muted-foreground"
                   aria-label="读取关联"
                 />
               )}
-              {!busy && count > 1 && (
+              {!busy && !graph.single && (count > 1 || hasMore) && (
                 <div className="graph-pages" role="group" aria-label="图谱分页">
                   <IconButton
                     label="上一组"
                     icon={IconChevronLeft}
                     disabled={busy || page === 0}
-                    onClick={() => updateView({ page: page - 1 })}
+                    onClick={() => graph.nextPage({ page: page - 1 })}
                   />
                   <span aria-live="polite">
                     {page + 1} / {count}
+                    {hasMore && '+'}
                   </span>
                   <IconButton
                     label="下一组"
                     icon={IconChevronRight}
-                    disabled={busy || page + 1 === count}
-                    onClick={() => updateView({ page: page + 1 })}
+                    disabled={!forward}
+                    onClick={() => forward && graph.nextPage(forward)}
                   />
                 </div>
               )}
@@ -172,31 +207,28 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
         </section>
         {focus && (
           <Inspector
-            key={focus.id}
             id={inspectorId}
+            busy={busy}
             hidden={collapsed}
             target={focus}
-            branch={branch}
-            busy={busy}
-            more={next != null ? () => updateView({ offsets: [...view.offsets, next] }) : undefined}
-            point={scene.nodes.find((n) => n.target.id === focus.id)}
-            back={
-              trail.length > 2
-                ? () => {
-                    setTrail((current) => current.slice(0, -1))
-                    if (focus.kind !== 'experience') locate((n) => n + 1)
-                  }
-                : undefined
-            }
-            follow={(next) => open(next, true)}
+            memory={reviewMemory}
+            profile={graph.profile}
+            point={point}
+            choose={graph.choose}
+            source={setConversation}
             saved={setNotice}
-            removed={(message) => {
-              reset()
-              setNotice(message)
-            }}
+            removed={removed}
           />
         )}
       </div>
+      {conversation && (
+        <Conversation
+          id={conversation}
+          close={() => setConversation(undefined)}
+          saved={setNotice}
+          removed={removed}
+        />
+      )}
       {preferences && <Preferences initial={preferences} close={() => setPreferences(undefined)} />}
       {notice && (
         <div className="toast" role="status">

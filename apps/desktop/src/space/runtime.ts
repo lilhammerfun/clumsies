@@ -6,12 +6,22 @@ import {
   Graph,
   GraphEvent,
   NodeEvent,
+  type IAnimateEvent,
   type IDragEvent,
   type IPointerEvent,
 } from './engine'
-import { layoutCache, parallelGap } from './layout'
-import { edgeId, focusElements, type Scene } from './model'
-import { drawing, paint, palette, selectionZoom, zoomLevel } from './visuals'
+import { layoutCache } from './layout'
+import { edgeId, type focusElements, type Scene } from './model'
+import {
+  cameraView,
+  drawing,
+  emphasis,
+  mapPadding,
+  paint,
+  palette,
+  pulseTarget,
+  zoomLevel,
+} from './visuals'
 import type { GraphTarget } from '../data/contracts'
 
 // Browser reviewers can select individual nodes and labels. The desktop uses G6's canvas.
@@ -25,6 +35,8 @@ const SvgRenderer =
 export interface Frame {
   scene: Scene
   focus?: GraphTarget
+  reviewMemory?: string
+  pulse?: GraphTarget
   inspectorOpen?: boolean
   theme: string
   request: number
@@ -37,6 +49,8 @@ export interface MapActions {
 
 export function mountMap(host: HTMLElement, library: string, actions: MapActions) {
   const positions = layoutCache(library)
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let reduced = reduceMotion.matches
   const graph = new Graph({
     container: host,
     renderer: SvgRenderer ? () => new SvgRenderer() : undefined,
@@ -44,7 +58,7 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
     animation: false,
     autoResize: false,
     zoomRange: [0.22, 3.2],
-    ...paint(palette()),
+    ...paint(palette(), !reduced),
     behaviors: [
       'drag-canvas',
       { type: 'zoom-canvas', sensitivity: 1.2 },
@@ -58,21 +72,45 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
           positions.persist()
         },
       },
-      { type: 'hover-activate', degree: 0, state: 'hot', animation: false },
+      {
+        type: 'hover-activate',
+        key: 'preview-statement',
+        enable: () => last?.focus?.kind !== 'knowledge',
+        degree: (event: IPointerEvent) =>
+          event.targetType === 'node' &&
+          (!last?.focus || ('id' in event.target && event.target.id === last.focus.id))
+            ? 0
+            : 1,
+        state: 'hot',
+        animation: false,
+      },
+      {
+        type: 'hover-activate',
+        key: 'preview-neighbors',
+        enable: (event: IPointerEvent) =>
+          last?.focus?.kind === 'knowledge' && event.targetType === 'node',
+        state: 'expand',
+        animation: false,
+      },
     ],
-    transforms: [{ type: 'process-parallel-edges', distance: parallelGap, mode: 'bundle' }],
   })
   let closed = false
   let ready = false
   let queue = Promise.resolve()
   let last: Frame | undefined
+  let latestPulse: GraphTarget | undefined
+  let pulseTimer: number | undefined
   let signature = ''
   let inset = -1
+  let sheetHeight = 0
   let level = zoomLevel(1)
-  const motion = () =>
-    document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      ? false
-      : { duration: 260 }
+  const motion = () => (document.hidden || reduceMotion.matches ? false : { duration: 260 })
+  let sliding: IAnimateEvent['animation'] = null
+  function settle() {
+    sliding?.finish()
+    sliding = null
+  }
+  document.addEventListener('visibilitychange', settle)
 
   // Serialize the asynchronous G6 draws with resizes, camera transitions
   // and teardown. No data or positions are shared across accounts.
@@ -93,6 +131,7 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
   }
 
   function pick(event: IPointerEvent) {
+    settle()
     if (!('id' in event.target)) return
     const id = event.target.id
     const point = last?.scene.nodes.find((n) => n.target.id === id)
@@ -116,84 +155,108 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
   // only, so panning and dragging still work under the floating panel.
   function padCamera(frame: Frame) {
     const panel = frame.inspectorOpen && host.closest('.space')?.querySelector('.inspector')
-    const right = panel
-      ? host.getBoundingClientRect().right - panel.getBoundingClientRect().left
-      : 0
-    const next = Math.max(0, Math.min(right, host.clientWidth - 200))
-    if (next === inset) return false
+    const stacked = panel && getComputedStyle(panel).getPropertyValue('--stacked').trim() === '1'
+    const next =
+      panel && !stacked
+        ? host.getBoundingClientRect().right - panel.getBoundingClientRect().left
+        : 0
+    const reserve = stacked ? host.clientHeight * 0.45 : 0
+    if (next === inset && sheetHeight === reserve) return false
     inset = next
-    graph.setOptions({ padding: [40, 32 + inset, 72, 32] })
+    sheetHeight = reserve
+    const { top, side, bottom } = mapPadding
+    graph.setOptions({ padding: [top, side + inset, bottom + sheetHeight, side] })
     return true
   }
-  async function fit(frame = last) {
+  async function fit(frame = last, selection?: ReturnType<typeof focusElements>) {
     if (!frame?.scene.nodes.length) return
     // During a page change fitView can still include the previous page's
     // shapes. Use only the IDs in this frame for both zoom and centering.
-    const ids = frame.scene.nodes.map((n) => n.target.id)
-    const bounds = ids.map((id) => graph.getElementRenderBounds(id))
-    const span = (axis: number) =>
-      Math.max(...bounds.map((b) => b.center[axis] + b.halfExtents[axis])) -
-      Math.min(...bounds.map((b) => b.center[axis] - b.halfExtents[axis]))
-    const zoom = Math.min(
-      1.1,
-      (host.clientWidth - inset - 64) / Math.max(1, span(0)),
-      (host.clientHeight - 112) / Math.max(1, span(1)),
+    const { ids, zoom } = cameraView(
+      { clientWidth: host.clientWidth - inset, clientHeight: host.clientHeight - sheetHeight },
+      frame.scene.nodes.map(({ target: { id } }) => ({
+        id,
+        bounds: graph.getElementRenderBounds(id),
+      })),
+      selection,
     )
     await graph.zoomTo(zoom, false)
-    await graph.focusElement(ids, false)
+    await graph.focusElement(ids, ids.length < frame.scene.nodes.length ? motion() : false)
+  }
+  // Keep shared endpoints in place on screen when the camera changes, then
+  // gather them around the verb or spread them back into the neighborhood.
+  type Point = ReturnType<Graph['getElementPosition']>
+  function sharedEndpoints(frame: Frame) {
+    if (!motion() || !last?.focus || !frame.focus || last.focus.kind === frame.focus.kind) return
+    const before = new Set(last.scene.nodes.map((n) => n.target.id))
+    const shared = new Map<string, Point>()
+    for (const { target } of frame.scene.nodes) {
+      if (before.has(target.id))
+        shared.set(target.id, graph.getViewportByCanvas(graph.getElementPosition(target.id)))
+    }
+    return shared
+  }
+  async function slideEndpoints(shared: Map<string, Point>) {
+    const from: Record<string, Point> = Object.create(null)
+    const to: Record<string, Point> = Object.create(null)
+    for (const [id, point] of shared) {
+      const end = graph.getElementPosition(id)
+      const [x, y] = graph.getViewportByCanvas(end)
+      const distance = Math.hypot(x - point[0], y - point[1])
+      // A drag or flipped layout can put the old endpoint across its peer.
+      if (distance < 2 || distance > 220) continue
+      from[id] = graph.getCanvasByViewport(point)
+      to[id] = end
+    }
+    if (!Object.keys(to).length || !motion()) return
+    await graph.translateElementTo(from, false)
+    function started(event: IAnimateEvent) {
+      sliding = event.animation
+    }
+    graph.on(GraphEvent.BEFORE_ANIMATE, started)
+    graph.setOptions({ animation: true })
+    try {
+      await graph.translateElementTo(to, !!motion() && !closed)
+    } finally {
+      graph.setOptions({ animation: false })
+      graph.off(GraphEvent.BEFORE_ANIMATE, started)
+      sliding = null
+    }
   }
   async function emphasize(frame: Frame, locate: boolean) {
-    const { scene, focus } = frame
-    const matches = focus && focusElements(scene, focus)
-    const primary = new Set(matches?.primary ?? [])
-    const states: Record<string, string[]> = Object.create(null)
-    for (const id of [...scene.nodes.map((n) => n.target.id), ...scene.edges.map(edgeId)]) {
-      states[id] = !primary.size
-        ? []
-        : primary.has(id)
-          ? ['selected']
-          : matches?.related.has(id)
-            ? ['adjacent']
-            : ['dimmed']
-    }
+    const { matches, states } = emphasis(frame.scene, frame.focus, frame.reviewMemory)
     await graph.setElementState(states, false)
-    if (!locate || closed) return
-    if (!matches?.primary.length) return fit(frame)
-    // A one-sided neighborhood can use the full available width. Center
-    // the group instead of cutting off the outer column or shrinking it.
-    if (scene.nodes.every(({ target }) => primary.has(target.id) || matches.related.has(target.id)))
-      return fit(frame)
-    const selected = graph.getElementRenderBounds(matches.primary[0])
-    const neighbors = scene.nodes
-      .filter(({ target }) => matches.related.has(target.id))
-      .map(({ target }) => graph.getElementRenderBounds(target.id))
-    const target = selectionZoom(
-      { clientWidth: host.clientWidth - inset, clientHeight: host.clientHeight },
-      graph.getZoom(),
-      selected,
-      neighbors,
-    )
-    if (Math.abs(target - graph.getZoom()) > 0.02) await graph.zoomTo(target, false)
-    await graph.focusElement([...primary], motion())
+    if (locate && !closed) await fit(frame, matches)
   }
 
-  async function update(frame: Frame) {
-    const hash = JSON.stringify([frame.focus?.id, frame.scene.nodes, frame.scene.edges])
-    const colors = last?.theme !== frame.theme
-    const move = padCamera(frame) || hash !== signature || last?.request !== frame.request
+  async function update(frame: Frame, resized = false) {
+    const changed = padCamera(frame)
+    const mode = sheetHeight > 0 ? 'stacked' : host.clientWidth - inset < 580 ? 'compact' : 'full'
+    const hash = JSON.stringify([mode, frame.focus?.id, frame.scene.nodes, frame.scene.edges])
+    const stylesChanged = last?.theme !== frame.theme || reduced !== reduceMotion.matches
+    const move = resized || changed || hash !== signature || last?.request !== frame.request
     const nextLevel = zoomLevel(ready && !move ? graph.getZoom() : 1)
-    const repaint = !ready || hash !== signature || colors || level !== nextLevel
-    if (!repaint && !move) return
+    const repaint = !ready || hash !== signature || stylesChanged || level !== nextLevel
+    // Reviewing a different statement changes only styles, not layout or camera.
+    if (
+      !repaint &&
+      !move &&
+      last?.pulse === frame.pulse &&
+      last?.reviewMemory === frame.reviewMemory
+    )
+      return
+    const shared = move ? sharedEndpoints(frame) : undefined
     if (repaint) {
       const p = palette()
-      if (colors && ready) {
-        const { node, edge } = paint(p)
+      if (stylesChanged && ready) {
+        reduced = reduceMotion.matches
+        const { node, edge } = paint(p, !reduced)
         graph.setNode(node!)
         graph.setEdge(edge!)
       }
       level = nextLevel
-      const points = await positions.place(frame.scene, frame.focus?.id)
-      graph.setData(drawing(frame.scene, points, p, level))
+      const points = await positions.place(frame.scene, frame.focus?.id, mode)
+      graph.setData(drawing(frame.scene, points, p, level, mode !== 'full'))
       if (!ready) {
         await graph.render()
         // A quick drag can finish before G6's default 100 ms delay.
@@ -208,10 +271,15 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
     }
     if (!closed) await emphasize(frame, move)
     last = frame
+    if (shared?.size && !closed) await slideEndpoints(shared)
   }
 
   function zoomChanged() {
-    if (last && ready && level !== zoomLevel(graph.getZoom()))
+    if (closed || !ready) return
+    const [x, y] = graph.getPosition()
+    host.style.setProperty('--graph-origin', `${x}px ${y}px`)
+    host.style.setProperty('--graph-gap', `${22 * Math.max(0.55, graph.getZoom())}px`)
+    if (last && level !== zoomLevel(graph.getZoom()))
       run(async () => {
         if (last) await update(last)
       })
@@ -226,20 +294,45 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
         const [width, height] = graph.getSize()
         if (width !== host.clientWidth || height !== host.clientHeight)
           graph.resize(host.clientWidth, host.clientHeight)
-        if (last) padCamera(last)
-        if (last?.focus) await emphasize(last, true)
-        else await fit()
+        if (last) await update(last, true)
         zoomChanged()
       }),
     )
   })
   observer.observe(host)
+  function refreshMotion() {
+    settle()
+    run(async () => {
+      if (last) await update(last)
+    })
+  }
+  reduceMotion.addEventListener('change', refreshMotion)
   return {
-    draw: (frame: Frame) =>
-      run(async () => {
+    draw: (frame: Frame) => {
+      settle()
+      const pulse = frame.pulse
+      const activate = pulse && pulse !== latestPulse
+      if (pulse !== latestPulse) window.clearTimeout(pulseTimer)
+      latestPulse = pulse
+      return run(async () => {
         await update(frame)
         zoomChanged()
-      }),
+        if (!activate || closed || latestPulse !== pulse || !motion()) return
+        // Start after camera motion. Coalesce rapid pager clicks into one sweep.
+        pulseTimer = window.setTimeout(
+          () => {
+            run(async () => {
+              if (latestPulse !== pulse || !last || !motion()) return
+              const { states } = emphasis(last.scene, last.focus, last.reviewMemory)
+              const id = pulseTarget(last.scene, pulse, states)
+              if (!id) return
+              await graph.setElementState(id, [...graph.getElementState(id), 'pulse'], false)
+            })
+          },
+          pulse.kind === 'entity' ? 0 : 110,
+        )
+      })
+    },
     zoom: (factor: number) =>
       run(async () => {
         if (ready) await graph.zoomBy(factor, motion())
@@ -250,7 +343,11 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
       }),
     destroy: () => {
       closed = true
+      window.clearTimeout(pulseTimer)
+      settle()
+      document.removeEventListener('visibilitychange', settle)
       observer.disconnect()
+      reduceMotion.removeEventListener('change', refreshMotion)
       cancelAnimationFrame(resizeFrame)
       void queue.finally(() => graph.destroy())
     },

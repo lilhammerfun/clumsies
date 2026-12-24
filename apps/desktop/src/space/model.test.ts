@@ -1,9 +1,8 @@
 import { afterEach, expect, test } from 'vitest'
 import type { GraphEdge, GraphPoint, GraphSlice } from '../data/contracts'
-import { groupsFor } from './connections'
 import { layoutCache } from './layout'
 import { edgeId, focusElements, graphPage, mergeSlices } from './model'
-import { drawing, palette, selectionZoom, zoomLevel } from './visuals'
+import { cameraView, drawing, palette, zoomLevel } from './visuals'
 
 const entity = (id: string, label: string, category = 'person'): GraphPoint => ({
   target: { kind: 'entity', id },
@@ -55,28 +54,11 @@ test('overlapping pages share identities without collapsing parallel relationshi
   expect(scene.nodes).toHaveLength(5)
   expect(scene.edges).toEqual([fact, uses, another, owns])
   expect(edgeId(owns)).not.toBe(edgeId(fact))
-  expect(groupsFor('p2', scene)).toEqual([])
+  expect(focusElements(scene, coworker.target).related.size).toBe(0)
 })
 
-test('the panel groups relations by direction and retains each original statement id', () => {
+test('graph selection preserves the original direction and statement id', () => {
   const scene = mergeSlices([overview, more])
-  expect(groupsFor('x', scene)).toEqual([
-    { predicate: 'maintains', direction: 'incoming', rows: [{ memory: 'a', point: owner }] },
-    {
-      predicate: 'uses',
-      direction: 'outgoing',
-      rows: [
-        { memory: 'b', point: tech },
-        { memory: 'c', point: db },
-      ],
-    },
-  ])
-  expect(groupsFor('p', scene)).toEqual([
-    { predicate: 'maintains', direction: 'outgoing', rows: [{ memory: 'a', point: project }] },
-  ])
-  expect(groupsFor('t', scene)).toEqual([
-    { predicate: 'uses', direction: 'incoming', rows: [{ memory: 'b', point: project }] },
-  ])
   const link = focusElements(scene, { kind: 'knowledge', id: 'b' })
   expect(link.primary).toEqual([edgeId(uses)])
   expect(link.related).toEqual(new Set(['x', 't']))
@@ -94,17 +76,11 @@ test('node types do not split a relation, and reversing the edge keeps its own d
       { source: 'film', target: 'p', predicate: '提到', memory: 'b' },
     ],
   }
-  expect(groupsFor('p', scene)).toEqual([
-    {
-      predicate: '提到',
-      direction: 'outgoing',
-      rows: [
-        { memory: 'a', point: project },
-        { memory: 'a', point: film },
-      ],
-    },
-    { predicate: '提到', direction: 'incoming', rows: [{ memory: 'b', point: film }] },
-  ])
+  const merged = mergeSlices([{ ...scene, next: null }])
+  expect(merged.edges).toEqual(scene.edges)
+  expect(focusElements(merged, owner.target).related).toEqual(
+    new Set(['x', 'film', ...scene.edges.map(edgeId)]),
+  )
 })
 
 test('a legacy source slice cannot add a conversation or a duplicate statement', () => {
@@ -176,21 +152,42 @@ test('corrupt coordinates cannot break a drawing and local history stays bounded
   expect(JSON.parse(localStorage.getItem('clumsies.graph.v2.alpha')!)).toHaveLength(500)
 })
 
-test('selection zoom fits both sides of the selected node to the canvas dimensions', () => {
-  const bounds = (x: number, y: number): Parameters<typeof selectionZoom>[2] => ({
-    center: [x, y, 0],
-    halfExtents: [22, 18, 0],
+test('selecting a node or its relationship centers both ends in the space beside the inspector', () => {
+  const node = (id: string, x: number, y: number): Parameters<typeof cameraView>[1][number] => ({
+    id,
+    bounds: { center: [x, y, 0], halfExtents: [48, 20, 0] },
   })
-  const viewport = { clientWidth: 645, clientHeight: 809 }
-  const current = bounds(100, 200)
-  const neighbors = [bounds(-218, 230), bounds(477, 349)]
-  const scale = selectionZoom(viewport, 1, current, neighbors)
-  expect(scale * (377 + 22)).toBeLessThan(viewport.clientWidth / 2)
-  expect(selectionZoom({ ...viewport, clientWidth: 1000 }, 1, current, neighbors)).toBe(1)
-  expect(selectionZoom(viewport, 1, current, [bounds(100, -325)]) * (525 + 18)).toBeLessThan(
-    viewport.clientHeight / 2,
-  )
-  expect(selectionZoom(viewport, 1, current, [bounds(10000, 0)])).toBe(0.45)
+  const viewport = { clientWidth: 354, clientHeight: 742 }
+  const positions = [node('x', -240, 90), node('t', 0, 0), node('p', -500, -180)]
+  const focus = focusElements(overview, tech.target)
+  const view = cameraView(viewport, positions, focus)
+  expect(view.ids).toEqual(['x', 't'])
+  expect(view.zoom).toBeGreaterThan(0.9)
+  expect(view.zoom * (240 + 96)).toBeLessThan(viewport.clientWidth)
+  const edge = focusElements(overview, { kind: 'knowledge', id: 'b' })
+  expect(cameraView(viewport, positions, edge)).toEqual(view)
+  expect(cameraView(viewport, positions).ids).toEqual(['x', 't', 'p'])
+  const distant = [node('x', 10000, 0), node('t', 0, 0)]
+  expect(cameraView(viewport, distant, focus)).toEqual({ ids: ['t'], zoom: 0.45 })
+  const tall = [node('x', 0, -500), node('t', 0, 300)]
+  expect(cameraView(viewport, tall, focus).zoom * 840).toBeLessThan(viewport.clientHeight)
+})
+
+test('zooming out keeps short project and technology names on one line', async () => {
+  const names = ['Clumsies', 'HawDB', 'PostgreSQL']
+  const nodes = [...names, '跨多个项目共享的一段较长的会话标题'].map((name) => entity(name, name))
+  const scene = { nodes, edges: [] }
+  const positions = await layoutCache('main').place(scene)
+  for (const zoom of [1, 0.8, 0.64, 0.5]) {
+    const graph = drawing(scene, positions, palette(), zoomLevel(zoom))
+    const styles = graph.nodes!.map((n) => n.style!)
+    for (const [i, label] of names.entries()) {
+      expect(styles[i].labelText).toBe(label)
+      expect(styles[i].labelMaxLines).toBe(1)
+      expect(Number(styles[i].labelFontSize) * zoom).toBeGreaterThanOrEqual(11)
+    }
+    expect(styles.at(-1)!.labelMaxLines).toBe(2)
+  }
 })
 
 test('zooming out keeps nodes readable and each edge has a verb at normal zoom', async () => {
