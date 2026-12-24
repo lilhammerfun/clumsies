@@ -4,7 +4,7 @@ Install the desktop app and sign in to connect your agents. Memories can sync be
 
 ## Install the desktop app
 
-[Download the 0.21.3 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.3/SHA256SUMS) lists the expected checksums.
+[Download the 0.21.4 preview](https://clumsies.ai/?lang=en#downloads) and select the installer for your system. The [SHA-256 file](https://clumsies.ai/downloads/0.21.4/SHA256SUMS) lists the expected checksums.
 
 | System | Installation |
 | --- | --- |
