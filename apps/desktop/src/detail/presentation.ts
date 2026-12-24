@@ -1,5 +1,5 @@
-import type { Detail, Entity, Episode, Knowledge, Link } from '../data/contracts'
-import { hostName, origins, time, titleKey, validity } from '../shared/format'
+import type { Episode, Knowledge } from '../data/contracts'
+import { time, titleKey, validity } from '../shared/format'
 import { descriptive, projectScope } from '../shared/knowledge'
 
 export type Attribute = { label: string; text: string }
@@ -85,60 +85,4 @@ export function summaryRows(goal: string, episode: Episode | null) {
     ['结果', episode.outcome],
     ['反馈', episode.feedback],
   ])
-}
-
-export type RelatedItem = Link & { via?: Entity }
-
-// A source already opens its conversation. Do not offer that same destination
-// again via a shared entity, but keep distinct memories with identical titles.
-export function relatedItems(pages: Detail[]) {
-  const first = pages[0]
-  const sources = new Set(
-    pages.flatMap((p) => p.observations.items.map((e) => e.observation.experience)),
-  )
-  const unique = new Map<string, RelatedItem>()
-  for (const page of pages) {
-    for (const link of page.related.items) {
-      const { id } = link.item
-      if (!sources.has(id) && id !== first.document.id && !unique.has(id)) unique.set(id, link)
-    }
-  }
-  for (const { item, entity } of first.connections ?? []) {
-    if (sources.has(item.id) || item.id === first.document.id || unique.has(item.id)) continue
-    unique.set(item.id, { item, relation: null, event: null, via: entity })
-  }
-  return Array.from(unique.values())
-}
-
-function preview({ item, relation }: RelatedItem) {
-  const memory = item.kind === 'knowledge'
-  const title = item.title || item.description
-  const summary =
-    item.description && titleKey(item.description) !== titleKey(title) ? item.description : ''
-  const notes: string[] = []
-  if (relation === 'contradicts') notes.push('与记忆不符')
-  if (relation === 'qualifies') notes.push(item.origin === 'corrected' ? '记忆已更正' : '补充说明')
-  if (item.validity && item.validity !== 'active') notes.push(validity[item.validity])
-  else if (item.only_here) notes.push('仅限当时的对话')
-  if (item.support > 1) notes.push(`${item.support} 段对话支持`)
-  const origin = memory ? (item.origin ? origins[item.origin] : '') : hostName(item.topic)
-  // Item.at records a document update for a memory, and the start for a conversation.
-  const date = time(item.at, true) + (memory ? ' 更新' : '')
-  return { item, title, summary, notes, origin, date }
-}
-
-export function relatedGroups(links: RelatedItem[]) {
-  const groups = new Map<string, { via?: Entity; rows: ReturnType<typeof preview>[] }>()
-  for (const link of links) {
-    const { via } = link
-    const key = via ? JSON.stringify([via.kind, via.identity, via.name]) : ''
-    const group = groups.get(key) ?? { via, rows: [] }
-    group.rows.push(preview(link))
-    groups.set(key, group)
-  }
-  return Array.from(groups, ([key, { via, rows }]) => {
-    const common = (field: 'origin' | 'date') =>
-      rows.length > 1 && rows.every((row) => row[field] === rows[0][field]) ? rows[0][field] : ''
-    return { key, via, rows, origin: common('origin'), date: common('date') }
-  })
 }

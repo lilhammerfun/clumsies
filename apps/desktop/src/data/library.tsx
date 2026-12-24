@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import type { Collection, Id, Library, Observed, Status } from './contracts'
+import type { Collection, GraphMatches, Id, Library, Observed, Status } from './contracts'
 import { desktop } from './desktop'
 
 interface Session {
@@ -50,13 +50,22 @@ export function Personal({
   )
 }
 
-export function useGraphSearch(text: string, collection: Collection, open: boolean) {
+export function useGraphSearch(text: string, collection: Collection | { id: Id }, open: boolean) {
   const { api } = useLibrary()
+  const entity = typeof collection === 'object'
   return useInfiniteQuery({
     enabled: open,
-    queryKey: ['graph_search', collection, text],
-    queryFn: ({ pageParam }) =>
-      api.request('graph_search', { text, collection, offset: pageParam, limit: 20 }),
+    queryKey: entity ? ['entity_memories', collection.id] : ['graph_search', collection, text],
+    queryFn: async ({ pageParam }): Promise<GraphMatches> => {
+      if (entity) {
+        const results = await api.request('entity_memories', {
+          id: collection.id,
+          offset: pageParam,
+        })
+        return { names: { items: [], next: null }, results }
+      }
+      return api.request('graph_search', { text, collection, offset: pageParam, limit: 20 })
+    },
     initialPageParam: 0,
     getNextPageParam: (page) => page.results.next ?? page.names.next,
   })
@@ -68,8 +77,7 @@ export function useDetail(id: Id) {
     queryKey: ['detail', id],
     queryFn: ({ pageParam }) => api.request('detail', { id, offset: pageParam }),
     initialPageParam: 0,
-    getNextPageParam: ({ related, observations, recalls }) =>
-      related.next ?? observations.next ?? recalls.next,
+    getNextPageParam: ({ observations, recalls }) => observations.next ?? recalls.next,
   })
 }
 

@@ -66,9 +66,7 @@ const instructions = new Map([
 ])
 
 export function memoryKind(predicate?: string) {
-  if (predicate === 'has_label' || predicate === 'has_property' || predicate === 'also_known_as')
-    return relationName(predicate)
-  return predicate ? (instructions.get(predicate) ?? '事实') : '记忆'
+  return predicate ? (instructions.get(predicate) ?? relationName(predicate)) : '记忆'
 }
 
 export function descriptive(claim?: Claim): claim is Claim {
