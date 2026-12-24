@@ -1,8 +1,5 @@
 # 图谱、证据与时间
 
-> [!WARNING]
-> 实验版，请勿使用。本文仅供开发者使用虚构数据进行隔离测试。
-
 「Glimpse 使用 SQLite」和「只限测试环境」可以来自两条不同的消息。第一条建立关系，第二条收窄范围。想核对这条记忆，既要能找到两条原话，也要知道每一条改变了什么。
 
 [![Glimpse 与 SQLite 之间的使用关系，以及分别支持和限定它的两条观察](/technical/evidence-zh.svg)](/technical/evidence-zh.svg)

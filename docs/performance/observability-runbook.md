@@ -1,8 +1,5 @@
 # Troubleshooting
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 Verify the account, device and current revision. Collect the error code, time, version and request ID. Remove usernames, paths, prompts, original records, tokens and connection strings before sharing diagnostics.
 
 ## The local service does not respond

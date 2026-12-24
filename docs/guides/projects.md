@@ -1,8 +1,5 @@
 # Use memory across projects
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 Suppose you ask for comparison tables in Orion (星河) and for short conclusions in Dawn (晨光). Both instructions can stay in one personal library. When you ask for a comparison while working in Dawn, Clumsies looks for Dawn's instructions. If you explicitly ask about Orion, the lookup follows Orion.
 
 ## Check the source and the target

@@ -1,8 +1,5 @@
 # Session events and feedback
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 “Still wrong” carries almost no search terms. To decide what to retrieve, Clumsies needs the action being criticized, its original goal and what it already offered. A complaint about an external service calls for a different response.
 
 ## From events to observations

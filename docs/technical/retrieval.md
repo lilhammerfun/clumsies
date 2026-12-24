@@ -1,8 +1,5 @@
 # Retrieval and ranking
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 Suppose six statements describe technologies used by Clumsies. Five are recent. A decision from three weeks ago says “Clumsies uses Tauri to reduce long-term maintenance costs.” The first answer omits Tauri. The user says only “You missed the point.” How can the next lookup recover that decision?
 
 ## Ceiling, allowance and elapsed time {#budget}

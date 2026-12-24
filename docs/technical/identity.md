@@ -1,8 +1,5 @@
 # Entity resolution
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 One object can have several names, and a name can refer to several objects. Resolution connects each mention to a specific referent. Use the [CLI](../reference/cli) to split mistaken matches or merge duplicates.
 
 ## When a new node is warranted

@@ -8,14 +8,14 @@ function navigation(zh: boolean): DefaultTheme.Config {
     link: (zh ? "/zh/" : "/") + path,
     text: zh ? cn : en,
   });
-  const start = link("quickstart/", "Installation test", "安装测试");
+  const start = link("quickstart/", "Installation", "安装与登录");
   const agents = link("guides/agent-runtime", "Connect an agent", "接入智能体");
   const service = link("server", "Account and sync", "账号与同步");
   return {
-    nav: [{ text: zh ? "官网" : "Home", link: "https://clumsies.ai/?lang=" + (zh ? "zh" : "en") }],
+    nav: [{ text: zh ? "官网" : "Home", link: "https://clumsies.ai/?lang=" + (zh ? "zh" : "en") }, { text: zh ? "下载桌面端" : "Download", link: "https://clumsies.ai/?lang=" + (zh ? "zh" : "en") + "#downloads" }],
     outline: { level: [2, 3], label: zh ? "本页目录" : "On this page" },
     sidebar: [
-      { text: zh ? "开发预览" : "Developer preview", items: [
+      { text: zh ? "开始使用" : "Get started", items: [
         link("", "Introduction", "简介"), start, agents, service,
       ] },
       { text: zh ? "个人记忆" : "Personal memory", items: [
@@ -44,7 +44,7 @@ function navigation(zh: boolean): DefaultTheme.Config {
 export default defineConfig({
   base,
   title: "Clumsies",
-  description: "Experimental personal memory for AI agents. Do not use.",
+  description: "Explore your memory graph, check sources and manage what your agent can recall.",
   cleanUrls: true,
   // The static search button can be clicked before VitePress attaches its listeners.
   transformHead() {
@@ -123,7 +123,7 @@ export default defineConfig({
     root: { label: "English", lang: "en-US" },
     zh: {
       label: "简体中文", lang: "zh-CN", link: "/zh/",
-      description: "智能体的个人记忆系统。实验版，请勿使用。",
+      description: "搜索个人记忆图谱，核对原话，管理智能体可以使用的记忆。",
       themeConfig: {
         ...navigation(true),
         docFooter: { prev: "上一篇", next: "下一篇" },

@@ -1,8 +1,5 @@
 # System architecture
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 When an agent misses something you told it, work backward from its answer. Check what the host received, which assertions were valid at the time, and which conversation supported them. Clumsies stores different information at each step.
 
 ## Three views of memory

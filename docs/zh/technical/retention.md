@@ -4,9 +4,6 @@ import RetentionCurve from "../../.vitepress/theme/RetentionCurve.vue"
 
 # 记忆强度与遗忘
 
-> [!WARNING]
-> 实验版，请勿使用。本文仅供开发者使用虚构数据进行隔离测试。
-
 一条很久没用过的要求仍然可能有效。一段令人意外的经历也可能让智能体形成错误的认识。Clumsies 分开计算一件事有多容易被想起、它现在是否适用，以及还能否取回当时的原话。
 
 ## 哪些经历会留下更深的印象 {#signals}

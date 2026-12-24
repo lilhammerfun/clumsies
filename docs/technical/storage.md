@@ -1,8 +1,5 @@
 # Storage and sync
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 After a correction on computer A, the next lookup must honor the change even if the vector index is behind. Computer B may still be offline. To explain different answers, check local commits, index progress and account sync separately.
 
 ## What HawDB stores locally

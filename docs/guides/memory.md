@@ -1,8 +1,5 @@
 # Correct and forget
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 Suppose you asked for a short explanation and got another table. Find that conversation under **筛选记忆 → 对话** (conversations) and expand **检索记录** (recall history). Was the preference offered? Did its scope cover your question?
 
 - If your preference says “Always use a table”, narrow its scope to comparisons.

@@ -1,8 +1,5 @@
 # How memory works
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 You tell an agent that Glimpse uses SQLite only in tests. Days later it suggests SQLite for production. Start with that relationship to find out what happened.
 
 ## Memory, sources and recall
