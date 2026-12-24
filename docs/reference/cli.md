@@ -1,8 +1,5 @@
 # Command line
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 The examples assume `clumsies` is on PATH with `clumsiesd` beside it. From source use `target/debug/clumsies` or its Windows `.exe`. Run `clumsies <command> --help` for flags. Add `--json` for compact output. Check the exit code and stderr on errors.
 
 ## Connect and inspect

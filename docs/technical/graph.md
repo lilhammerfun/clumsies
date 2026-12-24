@@ -1,8 +1,5 @@
 # Facts, evidence and time
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 “Glimpse uses SQLite” and “Only in tests” can arrive in separate messages. One supports a relationship. The other narrows its scope. An audit needs both passages and the effect each had on the assertion.
 
 [![A statement supports the relationship between Glimpse and SQLite. A second statement restricts it to tests](/technical/evidence-en.svg)](/technical/evidence-en.svg)

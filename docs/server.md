@@ -1,8 +1,5 @@
 # Account and sync
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 Each Clumsies account has a private memory library. Select your avatar in the upper right to see the current account and sync status. Choose **设置 → 账号与同步** (Account and sync) to manage sync on this computer.
 
 ## Sign in {#desktop}

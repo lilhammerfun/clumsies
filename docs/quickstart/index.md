@@ -1,9 +1,6 @@
-# Isolated installation test
+# Install Clumsies and create a memory
 
-> [!WARNING]
-> **Do not use this version.** The 0.21 rewrite is experimental. Do not install it, connect your everyday agents, import real conversations, or open an existing library with it.
-
-For development tests, use a disposable account and a separate agent profile. Memories can sync between your devices. Original conversations stay on this device by default. The desktop interface is currently in Chinese.
+Install the desktop app and sign in to connect your agents. Memories can sync between your devices. Original conversations stay on this device by default. The desktop interface is currently in Chinese.
 
 ## Install the desktop app
 

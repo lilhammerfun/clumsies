@@ -4,9 +4,6 @@ import RetentionCurve from "../.vitepress/theme/RetentionCurve.vue"
 
 # Strength and forgetting
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 An instruction can remain valid after months of disuse. A surprising event can produce a mistaken belief. Clumsies separates ease of recall, current applicability and access to the original words.
 
 ## Which experiences stand out? {#signals}

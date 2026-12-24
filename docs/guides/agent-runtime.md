@@ -1,8 +1,5 @@
 # Connect an agent
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 Sign in and open **设置记忆空间**. Connect an app to supply conversations and a language model to extract entities and relationships. Each account has its own permissions on each device.
 
 [![The setup card after connecting Codex and before connecting a model](/setup.png)](/setup.png)

@@ -1,8 +1,5 @@
 # 命令行
 
-> [!WARNING]
-> 实验版，请勿使用。本文仅供开发者使用虚构数据进行隔离测试。
-
 以下命令假设 `clumsies` 已在 PATH，且 `clumsiesd` 与它位于同一目录。源码运行可把命令替换为 `target/debug/clumsies`，Windows 使用 `.exe`。执行 `clumsies <命令> --help` 查看参数。默认输出格式化 JSON，加 `--json` 输出紧凑 JSON，发生错误时检查退出码和标准错误。
 
 ## 连接与查询

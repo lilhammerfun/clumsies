@@ -1,13 +1,11 @@
 # Introduction
 
-> [!WARNING]
-> **Do not use this version.** The 0.21 rewrite is experimental. Do not install it, connect your everyday agents, import real conversations, or open an existing library with it.
+Connect Codex or Claude Code to let Clumsies extract facts and preferences from conversations you share. Your agent can retrieve them in a new conversation. You can check their sources in your personal knowledge graph.
 
-Starting with 0.21, Clumsies is moving from a shared Markdown library for teams to personal memory for AI agents. The organization, draft, review and publishing workflow from 0.20 has left the main branch. Each account now has a personal graph of facts, preferences and instructions drawn from authorized conversations, with sources, project scope and validity dates.
-
-Keep a separate backup of your existing data. There is no automatic migration from team libraries to personal memory. See the [0.20.9 documentation snapshot](https://github.com/lilhammerfun/clumsies/tree/v0.20.9/docs) for the previous design.
-
-Clumsies is free and open source under the MIT license. Memory extraction can use a local model or an external provider. External providers may receive conversation content and charge for usage.
+<div class="pico">
+  <a class="start" href="./quickstart/">Install and sign in</a>
+  <a href="./guides/agent-runtime">Connect an agent</a>
+</div>
 
 ## Find a memory in the graph
 

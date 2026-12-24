@@ -1,8 +1,5 @@
 # Evaluating memory
 
-> [!WARNING]
-> Experimental build. Do not use. This page is for isolated tests with synthetic data only.
-
 A missing maintainer can result from a missing relationship, a false merge, the wrong historical interval or a retrieval deadline. Separate checks locate the failing step.
 
 ## Fixed corpus and input paths
