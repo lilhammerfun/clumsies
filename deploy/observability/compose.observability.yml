@@ -19,6 +19,7 @@ services:
       - --web.external-url=http://localhost:9090
     volumes:
       - ./prometheus:/etc/prometheus:ro
+      - /opt/observability/prometheus:/etc/observability:ro
       - prometheus-data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
@@ -48,6 +49,8 @@ services:
       # the administrator later.
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      GF_SERVER_ROOT_URL: "https://grafana.paretofront.dev/"
+      GF_LIVE_ALLOWED_ORIGINS: "http://127.0.0.1:3000,http://localhost:3000"
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
@@ -56,6 +59,7 @@ services:
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - /opt/observability/dashboards:/etc/observability/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports:
       - "127.0.0.1:3000:3000"
@@ -103,7 +107,7 @@ services:
     logging: *logging
     volumes:
       - ./blackbox:/etc/blackbox_exporter:ro
-    networks: [observability, clumsies]
+    networks: [observability, clumsies, rustfs]
 
   loki:
     image: grafana/loki:latest
@@ -129,12 +133,19 @@ services:
       - /etc/alloy/config.alloy
     volumes:
       - ./alloy:/etc/alloy:ro
+      - /var/log/journal:/var/log/journal:ro
+      - /etc/machine-id:/etc/machine-id:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - alloy-data:/var/lib/alloy/data
+    ports:
+      - "127.0.0.1:4318:4318"
     networks: [observability]
 
 networks:
   observability:
+  rustfs:
+    external: true
+    name: rustfs_default
   clumsies:
     external: true
     name: clumsies_clumsies

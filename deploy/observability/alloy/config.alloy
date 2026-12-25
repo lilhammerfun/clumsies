@@ -31,6 +31,58 @@ loki.source.docker "containers" {
   forward_to = [loki.write.local.receiver]
 }
 
+// Only the application's dedicated structured events are eligible for export.
+// Journal metadata and trace IDs do not become stream labels.
+loki.source.journal "swartz" {
+  matches    = "_SYSTEMD_UNIT=swartz.service"
+  max_age    = "15m"
+  labels     = { service = "swartz" }
+  forward_to = [loki.process.swartz.receiver]
+}
+
+loki.process "swartz" {
+  stage.json {
+    expressions    = { source = "target" }
+    drop_malformed = true
+  }
+
+  stage.labels {
+    values = { source = "" }
+  }
+
+  stage.match {
+    selector = "{service=\"swartz\",source!=\"swartz.telemetry\"}"
+    action   = "drop"
+  }
+
+  stage.label_drop {
+    values = ["source"]
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// Applications submit OTLP/HTTP to the host loopback port.
+otelcol.receiver.otlp "host" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+
+  output {
+    traces = [otelcol.exporter.otlp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlp "tempo" {
+  client {
+    endpoint = "tempo:4317"
+
+    tls {
+      insecure = true
+    }
+  }
+}
+
 loki.write "local" {
   endpoint {
     url = "http://loki:3100/loki/api/v1/push"

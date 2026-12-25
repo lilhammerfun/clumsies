@@ -1,0 +1,23 @@
+# Independently provisioned services use the existing private monitoring network.
+name: observability-platform
+services:
+  tempo:
+    image: grafana/tempo:2.10.11
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    mem_limit: 1g
+    volumes:
+      - ./tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    networks: [observability]
+networks:
+  observability:
+    external: true
+    name: clumsies-observability_observability
+volumes:
+  tempo-data:

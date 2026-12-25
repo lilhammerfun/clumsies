@@ -4,15 +4,21 @@ global:
   external_labels:
     installation: clumsies-hetzner
 
+# Product bundles live outside the managed configuration tree.
+# An empty directory keeps deployments without extra products valid.
+scrape_config_files:
+  - /etc/observability/scrapes/*.yml
+
 rule_files:
   - /etc/prometheus/rules.yml
+  - /etc/observability/rules/*.yml
 
 alerting:
   alertmanagers:
     - static_configs:
         - targets: ["alertmanager:9093"]
 
-# These file discovery catalogs also define delivery's complete expected set.
+# These catalogs define the targets checked by the Clumsies deployment.
 scrape_configs:
   - job_name: observability
     file_sd_configs:

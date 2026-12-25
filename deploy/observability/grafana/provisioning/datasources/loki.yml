@@ -13,3 +13,8 @@ datasources:
           matcherRegex: '(?:"request_id"\s*:\s*"|request_id=)([A-Za-z0-9_-]+)'
           url: '/d/clumsies-api/view?var-request_id=$${__value.raw}&from=$${__from}&to=$${__to}&viewPanel=7'
           urlDisplayLabel: 'Related request logs'
+        - name: Trace
+          matcherRegex: '"trace_id"\s*:\s*"([0-9a-f]{32})"'
+          datasourceUid: tempo
+          url: '$${__value.raw}'
+          urlDisplayLabel: 'View trace'

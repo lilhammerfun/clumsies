@@ -287,7 +287,11 @@ ThreadingHTTPServer(("0.0.0.0",8080),Handler).serve_forever()
         wait_for(lambda: query(slow_server), 'backend slow request in Loki')
         wait_for(lambda: query(slow_site), 'website slow request in Loki')
         derived = (root / 'grafana/provisioning/datasources/loki.yml').read_text()
-        pattern = re.search(r"matcherRegex: '(.+)'", derived).group(1)
+        patterns = dict(re.findall(r"- name: (\w+)\s+matcherRegex: '(.+)'", derived))
+        pattern = patterns['Request']
+        trace_id = '9f' * 16
+        assert re.search(patterns['Trace'], json.dumps({'fields': {'trace_id': trace_id}})).group(1) == trace_id
+        assert not re.search(patterns['Trace'], json.dumps({'fields': {'trace_id': ''}}))
         assert all(re.search(pattern, json.dumps(line)).group(1) == line['request_id'] for line in logs)
         # A derived request link must find both edge and backend, without joining unrelated requests.
         request_id = ids['/slowapp.clumsies.ai']
