@@ -14,7 +14,7 @@ The graph represents the agent’s understanding. It can be wrong. If the user s
 
 ### Version scope
 
-The [0.21.4 CLI](../reference/cli) supports valid-time and record-time queries and [identity splits and merges](./identity). [Node strength](./retention#node-strength) is tracked separately from evidence for a relationship. [Evaluation tools](./evaluation) are available in the source tree. Integrations should read the values returned for each request.
+The [0.21.5 CLI](../reference/cli) supports valid-time and record-time queries and [identity splits and merges](./identity). [Node strength](./retention#node-strength) is tracked separately from evidence for a relationship. [Evaluation tools](./evaluation) are available in the source tree. Integrations should read the values returned for each request.
 
 ## The path to an answer
 

@@ -28,7 +28,7 @@ See [Memory across projects](./projects) for project identity and instruction sc
 ## Connect a language model {#model}
 
 1. Choose **连接模型** or open **设置 → 语言模型** from the avatar menu. If extraction is paused, enable **记录新对话** and **保留对话原文** under **记忆权限**.
-2. Choose DeepSeek, OpenAI or a custom OpenAI-compatible service. Enter the model ID and API key. For a custom provider, supply the full Chat Completions URL. Only loopback addresses may use HTTP. Leave the key blank if the custom service needs no authentication.
+2. Choose DeepSeek, OpenAI or a custom OpenAI-compatible service. Enter the model ID and API key. Leave the key blank if the custom service needs no authentication. Enter the service root, a URL ending in `/v1`, or the full Chat Completions URL. Clumsies completes the path for the first two options. Use HTTPS when available. HTTP is limited to loopback addresses and private IP addresses you explicitly approve. It sends the key and messages in clear text.
 3. Select **测试连接**. Clumsies checks whether the model can identify both entities and the relationship in a fictional example. The test may incur charges. It sends no conversation content and adds nothing to the graph.
 4. Verify the model and destination. Choose **仅处理新消息** to process new messages only. To include older messages, review the counts, enable the history switch and choose **启用并处理已有对话**. The provider may charge for usage.
 

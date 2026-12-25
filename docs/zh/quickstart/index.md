@@ -4,7 +4,7 @@
 
 ## 安装桌面端
 
-到[官网下载 0.21.4 预览版](https://clumsies.ai/?lang=zh#downloads)，按操作系统与处理器选择安装包。可用同页的 [SHA-256 文件](https://clumsies.ai/downloads/0.21.4/SHA256SUMS)核对下载内容。
+到[官网下载 0.21.5 预览版](https://clumsies.ai/?lang=zh#downloads)，按操作系统与处理器选择安装包。可用同页的 [SHA-256 文件](https://clumsies.ai/downloads/0.21.5/SHA256SUMS)核对下载内容。
 
 | 系统 | 安装方式 |
 | --- | --- |
@@ -12,7 +12,7 @@
 | Windows x64 | 运行 EXE 安装向导。需要 WebView2 和 [Visual C++ x64 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist) |
 | Debian 13，x64 或 ARM64 | 用系统软件安装器打开对应的 DEB，允许安装所需依赖 |
 
-macOS 预览版没有 Developer ID 签名，也未经 Apple 公证。首次打开时，系统可能会阻止启动。遇到提示时，请参阅 [Apple 的安全说明](https://support.apple.com/zh-cn/102445)。
+macOS 版使用 Developer ID 签名。应用和 DMG 安装包均已通过 Apple 公证。
 
 Windows 安装包未签名。请保留系统保护设置。SHA-256 校验只能确认文件与发布版本一致。
 
