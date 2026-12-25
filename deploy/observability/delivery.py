@@ -212,6 +212,34 @@ def verify(started, compose, root):
     raise RuntimeError(f'Post-deploy verification timed out: {last}')
 
 
+def platform_candidate(source, root, staging):
+    """Keep the installed application's monitoring bundle until its schema is deployed.
+
+    A platform-only release can precede the personal memory server. Determine
+    that boundary from catalog metadata, never by catching a failed collection.
+    Existing inventory checks reject links in both trees before staging.
+    """
+    schema = run(
+        'docker', 'compose', '--project-name', 'clumsies', '--file', '/opt/clumsies/compose.production.yml',
+        'exec', '-T', 'postgres', 'sh', '-c',
+        'PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=5000" '
+        'psql -XAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"', '_',
+        "SELECT CASE WHEN to_regclass('personal.devices') IS NOT NULL THEN 'personal' "
+        "WHEN to_regclass('public.drafts') IS NOT NULL THEN 'projects' ELSE 'unknown' END",
+    )
+    if schema == 'personal':
+        return source
+    if schema != 'projects':
+        raise RuntimeError('Unrecognized Clumsies database schema, refusing to replace monitoring')
+    print('Keeping deployed project metrics, probes, rules and dashboards until the personal server is live')
+    for name in MANAGED:
+        sync(source / name, staging / name)
+    for name in ('host', 'grafana/dashboards', 'prometheus/probes.json',
+                 'prometheus/rules.yml', 'prometheus/rules.test.yml'):
+        sync(root / name, staging / name)
+    return staging
+
+
 def deploy(source, root, commit):
     """Validate first, snapshot managed files, and roll back every failed application."""
     if not re.fullmatch('[0-9a-f]{40}', commit):
@@ -220,10 +248,14 @@ def deploy(source, root, commit):
         raise ValueError('Bootstrap the observability stack and its .env before delivery')
     state = root / '.delivery'
     state.mkdir(mode=0o700, exist_ok=True)
-    with (state / 'lock').open('w') as lock:
+    with (state / 'lock').open('w') as lock, tempfile.TemporaryDirectory(dir=state) as staging:
         fcntl.flock(lock, fcntl.LOCK_EX)
         # Recompute after acquiring the host lock, including manual deployments.
         changed = [name for name in MANAGED if inventory(source / name) != inventory(root / name)]
+        if 'host' in changed:
+            source = platform_candidate(source, root, Path(staging))
+            changed = [name for name in changed if inventory(source / name) != inventory(root / name)]
+
         def compose(*args, directory=root, override=None):
             command = ['docker', 'compose', '--project-name', 'clumsies-observability',
                        '--env-file', root / '.env', '--file', directory / 'compose.observability.yml']
