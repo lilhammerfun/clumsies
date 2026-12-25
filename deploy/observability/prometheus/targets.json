@@ -57,6 +57,14 @@
   },
   {
     "targets": [
+      "tempo:3200"
+    ],
+    "labels": {
+      "job": "tempo"
+    }
+  },
+  {
+    "targets": [
       "server:8080"
     ],
     "labels": {

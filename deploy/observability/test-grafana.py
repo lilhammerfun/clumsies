@@ -34,6 +34,7 @@ def check(provisioning, missing_directories):
         '-e', 'GF_ANALYTICS_REPORTING_ENABLED=false',
         '-e', 'GF_ANALYTICS_CHECK_FOR_UPDATES=false',
         '-e', 'GF_PLUGINS_PREINSTALL_DISABLED=true',
+        '--tmpfs', '/etc/observability/dashboards',
         '-v', f'{provisioning}:/etc/grafana/provisioning:ro',
         '-v', f'{root / "grafana/dashboards"}:/var/lib/grafana/dashboards:ro',
         config['services']['grafana']['image'],
@@ -52,7 +53,7 @@ def check(provisioning, missing_directories):
                 assert get('/api/health')['database'] == 'ok'
                 for uid, title in expected.items():
                     assert get('/api/dashboards/uid/' + uid)['dashboard']['title'] == title
-                for uid in ('prometheus', 'loki'):
+                for uid in ('prometheus', 'loki', 'tempo'):
                     assert get('/api/datasources/uid/' + uid)['uid'] == uid
                 break
             except (OSError, ValueError, AssertionError) as error:

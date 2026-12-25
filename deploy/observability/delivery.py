@@ -251,7 +251,9 @@ def deploy(source, root, commit):
             ('loki', '/usr/bin/loki', ['-verify-config=true', '-config.file=/etc/loki/loki-config.yml']),
         ):
             run('docker', 'run', '--rm', '--pull=never', '--network=none', '--entrypoint', binary,
-                '-v', f'{(root if service == "alertmanager" else source) / service}:/etc/{service}:ro', images['blackbox-exporter' if service == 'blackbox' else service]['image'], *arguments)
+                '-v', f'{(root if service == "alertmanager" else source) / service}:/etc/{service}:ro',
+                *(['-v', '/opt/observability/prometheus:/etc/observability:ro'] if service == 'prometheus' else []),
+                images['blackbox-exporter' if service == 'blackbox' else service]['image'], *arguments)
         if not changed:
             started = time.time()
             run('systemctl', 'start', 'clumsies-observability-metrics.service')
