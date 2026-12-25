@@ -56,6 +56,8 @@ class DeliveryTests(unittest.TestCase):
     def command(self, *args):
         args = tuple(map(str, args))
         self.calls.append(args)
+        if 'exec' in args and 'postgres' in args:
+            return 'personal'
         if '--format' in args and 'json' in args:
             return json.dumps({'services': self.services})
         if 'inspect' in args:
@@ -80,6 +82,28 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual((self.root / '.delivery/previous/prometheus/config').read_text(), 'old')
         self.assertTrue(any('SIGHUP' in args for args in self.calls))
         self.assertFalse(any('up' in args or 'pull' in args for args in self.calls))
+
+    def test_platform_upgrade_keeps_the_running_application_bundle(self):
+        """A collector for a different schema must never replace working product metrics."""
+        staging = self.root.parent / 'candidate'
+        staging.mkdir()
+        for base, value in [(self.root, 'running'), (self.source, 'next')]:
+            (base / 'grafana/dashboards').mkdir()
+            for name in ('host/clumsies-observability-metrics', 'grafana/dashboards/api.json',
+                         'prometheus/probes.json', 'prometheus/rules.yml', 'prometheus/rules.test.yml',
+                         'grafana/datasource', 'prometheus/prometheus.yml', 'alloy/config'):
+                (base / name).write_text(value)
+        with patch.object(delivery, 'run', return_value='projects'):
+            chosen = delivery.platform_candidate(self.source, self.root, staging)
+        for name in ('host/clumsies-observability-metrics', 'grafana/dashboards/api.json',
+                     'prometheus/probes.json', 'prometheus/rules.yml', 'prometheus/rules.test.yml'):
+            self.assertEqual((chosen / name).read_text(), 'running')
+        for name in ('grafana/datasource', 'prometheus/prometheus.yml', 'alloy/config'):
+            self.assertEqual((chosen / name).read_text(), 'next')
+        with patch.object(delivery, 'run', return_value='personal'):
+            self.assertEqual(delivery.platform_candidate(self.source, self.root, staging), self.source)
+        with patch.object(delivery, 'run', return_value='unknown'), self.assertRaisesRegex(RuntimeError, 'schema'):
+            delivery.platform_candidate(self.source, self.root, staging)
 
     def test_runtime_notification_credentials_and_routing_are_preserved(self):
         (self.source / 'prometheus/config').write_text('new')
