@@ -227,8 +227,10 @@ test('toggling details preserves the isolated fact and its original entity', asy
   expect(within(panel).queryByRole('button', { name: '关闭详情' })).toBeNull()
   const toggle = bar.getByRole('button', { name: '节点详情', expanded: true })
   expect(toggle.getAttribute('aria-controls')).toBe(panel.id)
-  expect(toggle.classList.contains('rounded-full')).toBe(true)
-  expect(toggle.classList.contains('rounded-control')).toBe(false)
+  for (const button of [toggle, bar.getByRole('button', { name: /账号菜单/ })]) {
+    expect(button.classList.contains('rounded-control')).toBe(true)
+    expect(button.classList.contains('ui-action')).toBe(true)
+  }
   expect(toggle.closest('[data-tauri-drag-region]')?.getAttribute('data-tauri-drag-region')).toBe(
     'false',
   )
@@ -410,7 +412,7 @@ test('entity history and fields stay visible and separate from an attribute’s 
   const history = within(screen.getByRole('region', { name: '星河 的记忆历程' }))
   expect(history.getByText('3 次经历')).toBeTruthy()
   expect(history.getByText('84%')).toBeTruthy()
-  expect(history.queryByText('显著性')).toBeNull()
+  expect(history.getByText('显著性').nextElementSibling?.textContent).toBe('—')
   expect(history.queryByText('本机召回')).toBeNull()
   expect(screen.queryByRole('button', { name: /记忆历程/ })).toBeNull()
   expect(requestedDetails()).toEqual(['fact'])

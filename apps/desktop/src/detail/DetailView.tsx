@@ -99,7 +99,7 @@ export function DetailView({
     <Button
       variant="ghost"
       size="sm"
-      className="correct-memory"
+      className="correct-memory text-foreground"
       onClick={() => start(revoked ? 'resume' : 'edit')}
     >
       {revoked ? <IconRestore aria-hidden /> : <IconPencil aria-hidden />}

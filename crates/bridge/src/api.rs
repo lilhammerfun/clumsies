@@ -122,10 +122,19 @@ pub enum Command {
 pub enum ModelSource {
     Environment,
     Saved,
+    /// Test a different model on the same stored connection. The caller cannot
+    /// supply a URL or obtain the stored key.
+    SavedModel {
+        credential: Id,
+        model: String,
+    },
     Manual {
         url: String,
         model: String,
         api_key: String,
+        /// The user confirmed this exact private IP origin before testing over HTTP.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        private_http_origin: Option<String>,
     },
 }
 

@@ -65,26 +65,25 @@ function MemoryEvents({ state, shownRecall }: { state: MemoryState; shownRecall?
   )
 }
 
-function Percentage({ value, kind }: { value: number; kind: 'strength' | 'salience' }) {
-  const gradient = useId()
-  const strength = kind === 'strength'
-  const percent = Math.round(value * 100)
+function Percentage({ value, kind }: { value: number | null; kind: 'strength' | 'salience' }) {
+  const percent = value == null ? null : Math.round(value * 100)
   return (
     <dd>
       <svg viewBox="0 0 32 32" aria-hidden="true" fill="none" strokeWidth="3.5">
-        <defs>
-          <linearGradient id={gradient} x1="95%" y1="25%" x2="5%" y2="75%">
-            <stop offset="0%" stopColor={strength ? 'var(--flow-cyan)' : 'var(--flow-violet)'} />
-            <stop offset="100%" stopColor={strength ? 'var(--flow-blue)' : 'var(--flow-pink)'} />
-          </linearGradient>
-        </defs>
-        <circle cx="16" cy="16" r="13" stroke="var(--border)" />
-        {percent > 0 && (
+        <circle
+          cx="16"
+          cy="16"
+          r="13"
+          stroke={percent == null ? 'var(--control-edge)' : 'var(--border)'}
+          strokeDasharray={percent == null ? '3 3' : undefined}
+          strokeWidth={percent == null ? 2 : undefined}
+        />
+        {percent != null && percent > 0 && (
           <circle
             cx="16"
             cy="16"
             r="13"
-            stroke={`url(#${gradient})`}
+            stroke={kind === 'strength' ? 'var(--data-cyan)' : 'var(--data-blue)'}
             transform="rotate(-90 16 16)"
             pathLength="100"
             strokeDasharray={percent + ' 100'}
@@ -92,7 +91,7 @@ function Percentage({ value, kind }: { value: number; kind: 'strength' | 'salien
           />
         )}
       </svg>
-      {percent}%
+      {percent == null ? '—' : percent + '%'}
     </dd>
   )
 }
@@ -128,18 +127,16 @@ export function MemoryHistory({
           <dt>记忆强度</dt>
           <Percentage value={state.strength} kind="strength" />
         </div>
-        {state.salience != null && (
-          <div className="salience" title="相关经历中记录到的最高显著性">
-            <dt>显著性</dt>
-            <Percentage value={state.salience} kind="salience" />
-          </div>
-        )}
         <div title="如果没有新的强化，记忆强度降至当前一半所需的时间">
           <dt>半衰期</dt>
           <dd>
             <IconHourglass aria-hidden />
             {halfLife(state.half_life_days)}
           </dd>
+        </div>
+        <div title={state.salience == null ? '暂无显著性数据' : '相关经历中记录到的最高显著性'}>
+          <dt>显著性</dt>
+          <Percentage value={state.salience} kind="salience" />
         </div>
       </dl>
     </section>

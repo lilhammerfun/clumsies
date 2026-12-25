@@ -39,25 +39,6 @@
 .setup-card footer { @apply flex flex-wrap items-center justify-end gap-1 border-t pt-3; }
 .setup-card footer button:first-child:not(:only-child) { @apply mr-auto; }
 .setup-wait, .extraction-state { @apply border-t py-3; }
-@media (prefers-reduced-motion: no-preference) {
-  .extraction-pending {
-    display: block;
-    position: relative;
-    overflow: hidden;
-  }
-  .extraction-pending::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    background: linear-gradient(90deg, transparent, var(--flow-violet), var(--flow-cyan), transparent);
-    transform: translateX(-100%);
-    animation: extraction-sweep 2.6s 1s infinite ease-in-out;
-  }
-  @keyframes extraction-sweep {
-    80%, 100% { transform: translateX(100%); }
-  }
-}
 .panel .extraction-state { @apply mt-2 px-2; }
 .model-form { @apply mt-4; }
 .model-form small, .model-permission small, .model-endpoint small { @apply block text-[13px] leading-5 text-muted-foreground; }
@@ -83,8 +64,6 @@
 .scope-note { @apply mt-auto px-2 text-xs leading-5; }
 .preferences aside h2 { @apply mb-3 px-2.5; }
 .preferences aside button { @apply justify-start text-muted-foreground; }
-.preferences aside button:is(:hover,[aria-pressed='true']) { @apply text-foreground; }
-.preferences aside button[aria-pressed='true'] { @apply bg-accent; }
 .panel { @apply min-w-0 overflow-y-auto px-5 pb-6; overflow-wrap:anywhere; }
 .panel-close { @apply sticky top-0 z-10 flex justify-end bg-popover pt-2; }
 .panel > small { @apply mt-3 block px-2.5; }
@@ -108,7 +87,7 @@
   .overlay.preferences { grid-template-columns:170px 1fr; }
   .setting { @apply gap-4; }
 }
-@media (max-height: 540px) {
+@media (max-height: 600px) {
   .overlay.dialog:has(.model-form) { @apply p-4; }
   .model-form, .model-form .actions { @apply mt-2; }
   .model-form fieldset, .model-form fieldset .grid { @apply gap-2; }

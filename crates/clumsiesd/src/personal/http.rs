@@ -1,44 +1,85 @@
 //! Shared policy for the authenticated cloud endpoint and opt-in models.
-//! HTTP is restricted to a loopback development service. Cross-origin
-//! redirection, credentials in a URL and implicit replay are prohibited.
+//! Only explicitly approved model endpoints may use HTTP beyond loopback.
+//! Credentials in URLs, redirects and implicit replay are prohibited.
 use super::{Error, Result};
 use clumsies_memory::RuleError;
-use reqwest::{Client, Response};
+use reqwest::{Client, ClientBuilder, Response};
 use serde::de::DeserializeOwned;
 use std::time::Duration;
 use url::{Host, Url};
 
-pub(super) fn endpoint(raw: &str) -> Result<Url> {
+fn parse(raw: &str) -> Result<Url> {
     let url = Url::parse(raw.trim()).map_err(|_| RuleError::Invalid("service URL"))?;
+    if !url.has_host()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(RuleError::Invalid("service URL").into());
+    }
+    Ok(url)
+}
+
+pub(super) fn endpoint(raw: &str) -> Result<Url> {
+    let url = parse(raw)?;
     let local = match url.host() {
         Some(Host::Ipv4(address)) => address.is_loopback(),
         Some(Host::Ipv6(address)) => address.is_loopback(),
         Some(Host::Domain("localhost")) => true,
         _ => false,
     };
-    if !url.has_host()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.query().is_some()
-        || url.fragment().is_some()
-        || !(url.scheme() == "https" || (url.scheme() == "http" && local))
-    {
+    if !(url.scheme() == "https" || (url.scheme() == "http" && local)) {
         return Err(RuleError::Invalid("HTTPS service URL").into());
     }
     Ok(url)
 }
+
+/// Never infer permission for cleartext from a DNS result.
+pub(super) fn private_http(url: &Url) -> bool {
+    url.scheme() == "http"
+        && match url.host() {
+            Some(Host::Ipv4(address)) => address.is_private(),
+            Some(Host::Ipv6(address)) => address.is_unique_local(),
+            _ => false,
+        }
+}
+
+pub(super) fn private_model_endpoint(raw: &str, approved: &str) -> Result<Url> {
+    let url = parse(raw)?;
+    if !private_http(&url) || url.origin().ascii_serialization() != approved {
+        return Err(RuleError::Invalid("HTTPS service URL").into());
+    }
+    Ok(url)
+}
+
 pub(super) fn client(timeout: Duration) -> Result<Client> {
     with_connect_timeout(timeout, Duration::from_secs(4))
 }
 
-pub(super) fn with_connect_timeout(timeout: Duration, connect: Duration) -> Result<Client> {
+fn builder(timeout: Duration, connect: Duration) -> ClientBuilder {
     Client::builder()
         .timeout(timeout)
         .connect_timeout(timeout.min(connect))
         .retry(reqwest::retry::never())
         .redirect(reqwest::redirect::Policy::none())
+}
+
+pub(super) fn with_connect_timeout(timeout: Duration, connect: Duration) -> Result<Client> {
+    builder(timeout, connect)
         .build()
         .map_err(|_| Error::Offline)
+}
+
+pub(super) fn model_client(url: &Url, timeout: Duration) -> Result<Client> {
+    let client = builder(timeout, Duration::from_secs(4));
+    // A system proxy must not receive a local HTTP endpoint's bearer token.
+    let client = if url.scheme() == "http" {
+        client.no_proxy()
+    } else {
+        client
+    };
+    client.build().map_err(|_| Error::Offline)
 }
 
 pub(super) async fn bounded<T: DeserializeOwned>(

@@ -75,23 +75,16 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
       {
         type: 'hover-activate',
         key: 'preview-statement',
-        enable: () => last?.focus?.kind !== 'knowledge',
-        degree: (event: IPointerEvent) =>
-          event.targetType === 'node' &&
-          (!last?.focus || ('id' in event.target && event.target.id === last.focus.id))
-            ? 0
-            : 1,
-        state: 'hot',
-        animation: false,
-      },
-      {
-        type: 'hover-activate',
-        key: 'preview-neighbors',
+        // Reveal nearby labels without giving every endpoint a hover background.
         enable: (event: IPointerEvent) =>
-          last?.focus?.kind === 'knowledge' && event.targetType === 'node',
-        state: 'expand',
+          last?.focus?.kind !== 'knowledge' &&
+          (event.targetType === 'edge' ||
+            (!!last?.focus && 'id' in event.target && event.target.id !== last.focus.id)),
+        degree: 1,
+        state: 'preview',
         animation: false,
       },
+      { type: 'hover-activate', key: 'hover-target', state: 'hot', animation: false },
     ],
   })
   let closed = false
@@ -256,7 +249,12 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
       }
       level = nextLevel
       const points = await positions.place(frame.scene, frame.focus?.id, mode)
-      graph.setData(drawing(frame.scene, points, p, level, mode !== 'full'))
+      graph.setData(
+        drawing(frame.scene, points, p, level, {
+          compact: mode !== 'full',
+          renderer: SvgRenderer ? 'svg' : 'canvas',
+        }),
+      )
       if (!ready) {
         await graph.render()
         // A quick drag can finish before G6's default 100 ms delay.
@@ -311,7 +309,7 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
     draw: (frame: Frame) => {
       settle()
       const pulse = frame.pulse
-      const activate = pulse && pulse !== latestPulse
+      const activate = pulse?.kind === 'knowledge' && pulse !== latestPulse
       if (pulse !== latestPulse) window.clearTimeout(pulseTimer)
       latestPulse = pulse
       return run(async () => {
@@ -319,18 +317,15 @@ export function mountMap(host: HTMLElement, library: string, actions: MapActions
         zoomChanged()
         if (!activate || closed || latestPulse !== pulse || !motion()) return
         // Start after camera motion. Coalesce rapid pager clicks into one sweep.
-        pulseTimer = window.setTimeout(
-          () => {
-            run(async () => {
-              if (latestPulse !== pulse || !last || !motion()) return
-              const { states } = emphasis(last.scene, last.focus, last.reviewMemory)
-              const id = pulseTarget(last.scene, pulse, states)
-              if (!id) return
-              await graph.setElementState(id, [...graph.getElementState(id), 'pulse'], false)
-            })
-          },
-          pulse.kind === 'entity' ? 0 : 110,
-        )
+        pulseTimer = window.setTimeout(() => {
+          run(async () => {
+            if (latestPulse !== pulse || !last || !motion()) return
+            const { states } = emphasis(last.scene, last.focus, last.reviewMemory)
+            const id = pulseTarget(last.scene, pulse, states)
+            if (!id) return
+            await graph.setElementState(id, [...graph.getElementState(id), 'pulse'], false)
+          })
+        }, 110)
       })
     },
     zoom: (factor: number) =>

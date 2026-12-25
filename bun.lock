@@ -14,7 +14,7 @@
     },
     "apps/desktop": {
       "name": "@clumsies/desktop",
-      "version": "0.21.4",
+      "version": "0.21.5",
       "dependencies": {
         "@antv/g": "6.3.4",
         "@antv/g-plugin-dragndrop": "2.1.4",

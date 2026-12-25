@@ -164,6 +164,48 @@ async fn history_is_an_exact_snapshot_of_retained_full_user_messages() {
 }
 
 #[tokio::test]
+async fn resuming_the_same_model_for_new_messages_excludes_all_prior_evidence() {
+    let lib = Library::open().await;
+    let (service, server) = serve().await;
+    server.graph.store(true, Ordering::SeqCst);
+    extraction(&lib, Some(&service)).await;
+    let text = "星河项目的创始人是王蕾。";
+    lib.event("completed", "1", Actor::User, text).await;
+    assert!(service.extract_next(&lib.db, None).await.unwrap());
+    lib.event("pending", "1", Actor::User, text).await;
+    assert_eq!(lib.db.extraction_counts().await.unwrap(), (1, 0));
+
+    let prefs = lib.db.settings().await.unwrap();
+    let grant = prefs.extraction.unwrap();
+    lib.db
+        .set_extraction(
+            prefs.version,
+            Some(ExtractionGrant {
+                enabled: false,
+                ..grant
+            }),
+            store::History::default(),
+        )
+        .await
+        .unwrap();
+    lib.event("paused", "1", Actor::User, text).await;
+    let calls = server.calls.load(Ordering::SeqCst);
+    extraction(&lib, Some(&service)).await;
+    // Completed queue rows can otherwise supply old messages as related evidence.
+    assert_eq!(
+        lib.count("SELECT count(*) AS n FROM analysis_queue").await,
+        0
+    );
+    assert!(!service.extract_next(&lib.db, None).await.unwrap());
+    assert_eq!(server.calls.load(Ordering::SeqCst), calls);
+
+    lib.event("new", "1", Actor::User, text).await;
+    assert!(service.extract_next(&lib.db, None).await.unwrap());
+    assert_eq!(server.calls.load(Ordering::SeqCst), calls + 2);
+    assert_eq!(lib.db.preview_history().await.unwrap().messages, 3);
+}
+
+#[tokio::test]
 async fn consent_does_not_follow_a_changed_model_or_endpoint() {
     let lib = Library::open().await;
     let (mut service, server) = serve().await;
@@ -175,6 +217,7 @@ async fn consent_does_not_follow_a_changed_model_or_endpoint() {
         url: original.origin(),
         model: "replacement".into(),
         api_key: String::new(),
+        private_http_origin: None,
     }
     .endpoint()
     .unwrap();

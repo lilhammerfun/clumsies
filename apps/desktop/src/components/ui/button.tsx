@@ -4,19 +4,16 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'group/button inline-flex shrink-0 items-center justify-center rounded-control border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4',
+  'group/button inline-flex shrink-0 items-center justify-center rounded-control border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap select-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-[var(--action-hover)] active:bg-[var(--action-pressed)]',
-        outline:
-          'border-input bg-transparent hover:bg-muted hover:text-foreground aria-expanded:bg-muted',
+        default: 'bg-primary text-primary-foreground enabled:hover:bg-[var(--action-hover)] enabled:active:bg-[var(--action-pressed)]',
+        outline: 'ui-action border-input bg-transparent',
         item: itemVariants({ className: 'text-foreground' }),
-        ghost:
-          'text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
-        destructive:
-          'border-destructive text-destructive hover:bg-destructive hover:text-background',
-        link: 'rounded-none text-highlight underline-offset-4 hover:underline',
+        ghost: 'ui-action text-muted-foreground',
+        destructive: 'ui-action border-destructive text-destructive',
+        link: 'ui-action text-highlight',
       },
       size: {
         default: 'h-8 gap-1.5 px-3',
@@ -24,7 +21,7 @@ const buttonVariants = cva(
         lg: 'h-[42px] gap-2 px-4 text-sm',
         icon: 'size-9 [&_svg]:size-[19px]',
         'icon-sm': 'size-8',
-        link: 'h-auto gap-1 px-0',
+        link: '-mx-1.5 h-auto gap-1 px-1.5',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

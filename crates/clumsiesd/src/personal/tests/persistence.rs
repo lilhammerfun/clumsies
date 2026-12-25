@@ -9,6 +9,22 @@ use clumsies_memory::{experience::episode_id, record::Fact};
 use std::process::Command;
 
 #[tokio::test]
+async fn persistent_libraries_have_an_automatic_checkpoint_owner() {
+    let directory = tempfile::tempdir().unwrap();
+    let owner = Id::new_v4();
+    for _ in 0..2 {
+        let store = Store::open(directory.path(), owner).await.unwrap();
+        store
+            .access(|db| {
+                assert!(db.automatic_checkpoint_report()?.is_some());
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn durable_commit_survives_abrupt_process_exit() {
     const CHILD: &str = "CLUMSIES_TEST_CRASH_CHILD";
     if let Some(path) = std::env::var_os(CHILD) {

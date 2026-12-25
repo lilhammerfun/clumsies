@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { useLibrary } from '../data/library'
@@ -16,9 +16,7 @@ export function ExtractionProgress() {
   if (!info?.connected || !(info.pending || info.failed)) return null
   return (
     <div className="extraction-state" role="status">
-      {info.pending > 0 && (
-        <span className="extraction-pending">正在提取知识，还剩 {info.pending} 条消息</span>
-      )}
+      {info.pending > 0 && <p className="tabular-nums">正在提取知识，还剩 {info.pending} 条消息</p>}
       {info.failed > 0 && (
         <div className="row">
           <span>{info.failed} 条消息提取失败</span>
@@ -89,6 +87,9 @@ export function HistoryDialog({ close }: { close: () => void }) {
 
 export function LanguageModel({ privacy }: { privacy: () => void }) {
   const { library, status, api, refresh } = useLibrary()
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
   const { settings } = library
   const { observe, keep_originals } = settings.values
   const info = status.model

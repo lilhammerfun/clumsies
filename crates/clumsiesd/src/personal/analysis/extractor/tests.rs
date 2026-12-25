@@ -11,6 +11,70 @@ fn material(user: &str) -> Material {
 }
 
 #[test]
+fn reasoning_options_are_scoped_to_the_compatible_gateway_or_native_api() {
+    let request = |url: &str, model: &str| {
+        super::super::ModelConfig {
+            url: url.into(),
+            model: model.into(),
+            api_key: "example".into(),
+            private_http_origin: None,
+        }
+        .endpoint()
+        .unwrap()
+        .completion_request(json!([]))
+        .unwrap()
+    };
+    let gateway = "http://127.0.0.1:8080/v1/chat/completions";
+    let compatible = request(gateway, "deepseek-flash");
+    assert_eq!(compatible["reasoning_effort"], "none");
+    assert!(compatible.get("thinking").is_none());
+    assert_eq!(compatible["max_tokens"], 1800);
+    let direct = request(
+        "https://api.deepseek.com/chat/completions",
+        "deepseek-flash",
+    );
+    assert_eq!(direct["thinking"], json!({"type":"disabled"}));
+    assert!(direct.get("reasoning_effort").is_none());
+    let other = request(gateway, "local-chat");
+    assert!(other.get("reasoning_effort").is_none());
+    assert!(other.get("thinking").is_none());
+}
+
+#[test]
+fn incomplete_responses_never_count_as_empty_extractions_or_storage_errors() {
+    let read = |choice| {
+        serde_json::from_value::<Completion>(json!({"choices":[choice]}))
+            .unwrap()
+            .content()
+            .map_err(|err| err.problem().code)
+    };
+    for content in [Value::Null, json!("{"), json!("{}")] {
+        assert_eq!(
+            read(json!({"finish_reason":"length","message":{"content":content}})).unwrap_err(),
+            "model_truncated"
+        );
+    }
+    for content in [Value::Null, json!("   ")] {
+        assert_eq!(
+            read(json!({"finish_reason":"stop","message":{"content":content}})).unwrap_err(),
+            "model_output"
+        );
+    }
+    assert_eq!(read(json!({"message":{"content":"{}"}})).unwrap(), "{}");
+    let materials = [material("王蕾创办星河。")];
+    for raw in ["{", "not JSON"] {
+        assert_eq!(
+            decode(raw, &materials).err().unwrap().problem().code,
+            "model_output"
+        );
+        assert_eq!(
+            relations(raw, &materials, &[]).unwrap_err().problem().code,
+            "model_output"
+        );
+    }
+}
+
+#[test]
 fn annotations_require_a_literal_value_and_a_unique_subject() {
     let raw = json!({
         "extracted_entities":[{"name":"Tauri","episode_indices":[0],"entity_type_id":5}],
