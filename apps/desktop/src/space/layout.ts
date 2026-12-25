@@ -20,9 +20,9 @@ function glyphWidth(c: string) {
 export function nodeBox(node: GraphPoint, scale = 1, compact = false) {
   const label = node.label.replace(/\s+/gu, ' ').trim()
   const text = Array.from(label, glyphWidth).reduce((a, b) => a + b, 0)
-  const iconBox = Math.min(31, (compact ? 19 : 22) * scale)
-  const inset = compact ? 11 : 14
-  const left = inset + iconBox + (compact ? 7 : 9)
+  const iconBox = Math.min(28, 16 * scale)
+  const inset = 11
+  const left = inset + iconBox + 6
   const limit = compact ? 192 : 240
   const category = nodeType(node).replace(/\s+/gu, ' ').trim()
   const typeWidth = Array.from(category).length * 12 + (compact ? 8 : 10)
@@ -32,7 +32,8 @@ export function nodeBox(node: GraphPoint, scale = 1, compact = false) {
   const width = Math.min(limit, Math.max(compact ? 114 : 124, content + reserve + (scale - 1) * 48))
   const labelWidth = width - left - inset - reserve
   const lines = text > 120 && text * scale > labelWidth ? 2 : 1
-  const size = Math.round((compact ? 15 : 16) * scale)
+  // Restore the larger reading size as labels lose space at overview zoom.
+  const size = Math.round((scale > 1 ? 16 : 14) * scale)
   const fontSize =
     lines === 1 ? Math.min(size, Math.floor((16 * labelWidth) / Math.max(1, text))) : size
   const lineHeight = fontSize * 1.25

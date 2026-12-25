@@ -46,7 +46,6 @@
   :is(button[data-variant='destructive'], [aria-invalid='true']) {
     border-image: var(--curve-destructive);
   }
-  .search-box:hover { border-image: var(--curve-input); }
   .search-box:focus-within { border-image: var(--curve-ring); }
   :is(button.rounded-control, .ui-item):focus-visible {
     border-image: var(--curve-ring);

@@ -1,6 +1,6 @@
 //! Optional JSON extraction. Only a subset of the supplied evidence can be
 //! cited. A generated statement is never classified as an explicit user rule.
-use super::{Endpoint, Error, Result};
+use super::{Endpoint, Error, Result, model::problem};
 use crate::personal::world;
 use chronicle_core::llm::Role;
 use chronicle_core::prompts::{
@@ -63,11 +63,38 @@ struct Completion {
 }
 #[derive(Deserialize)]
 struct Choice {
-    message: Message,
+    finish_reason: Option<String>,
+    message: Option<Message>,
 }
 #[derive(Deserialize)]
 struct Message {
-    content: String,
+    content: Option<String>,
+}
+
+fn invalid_output() -> Error {
+    problem(
+        "model_output",
+        "模型没有返回符合要求的 JSON，请检查模型的输出格式。",
+    )
+}
+
+impl Completion {
+    fn content(self) -> Result<String> {
+        let choice = self.choices.into_iter().next().ok_or_else(invalid_output)?;
+        // A reasoning model can exhaust the limit before emitting any text.
+        // Even parseable JSON is not a complete answer after truncation.
+        if choice.finish_reason.as_deref() == Some("length") {
+            return Err(problem(
+                "model_truncated",
+                "模型输出达到长度上限，未能完整返回结果。",
+            ));
+        }
+        choice
+            .message
+            .and_then(|m| m.content)
+            .filter(|text| !text.trim().is_empty())
+            .ok_or_else(invalid_output)
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -126,7 +153,7 @@ fn grounded(indices: &[i64], materials: &[Material], name: &str) -> bool {
 }
 
 impl Endpoint {
-    async fn complete(&self, messages: Value) -> Result<String> {
+    fn completion_request(&self, messages: Value) -> Result<Value> {
         let mut input = json!({
             "model": self.model.as_deref().ok_or(Error::Integrity)?,
             "messages": messages,
@@ -136,15 +163,23 @@ impl Endpoint {
         });
         if self.url.host_str() == Some("api.deepseek.com") {
             input["thinking"] = json!({"type":"disabled"});
+        } else if self.model_name() == "deepseek-flash" {
+            // OpenAI-compatible gateways can ignore DeepSeek's native switch
+            // and spend the entire JSON output allowance on reasoning.
+            input["reasoning_effort"] = json!("none");
         }
-        let completion: Completion = self.ask(&input).await?;
-        Ok(completion
-            .choices
-            .into_iter()
-            .next()
-            .ok_or(Error::Integrity)?
-            .message
-            .content)
+        Ok(input)
+    }
+
+    async fn complete(&self, messages: Value) -> Result<String> {
+        let input = self.completion_request(messages)?;
+        self.ask::<Completion>(&input)
+            .await
+            .map_err(|err| match err {
+                Error::Integrity => invalid_output(),
+                other => other,
+            })?
+            .content()
     }
 
     pub(super) async fn extract(&self, materials: &[Material]) -> Result<Extraction> {
@@ -271,9 +306,9 @@ fn annotation(raw: Value, primary: &Material, entities: &[Entity]) -> Option<Pro
 }
 
 fn relations(text: &str, materials: &[Material], entities: &[Entity]) -> Result<Vec<Proposal>> {
-    let output: ExtractedEdges = serde_json::from_str(text)?;
+    let output: ExtractedEdges = serde_json::from_str(text).map_err(|_| invalid_output())?;
     if output.edges.len() > 16 {
-        return Err(Error::Integrity);
+        return Err(invalid_output());
     }
     let primary = materials.first().ok_or(Error::Integrity)?;
     let mut proposals = Vec::new();
@@ -405,13 +440,13 @@ fn entity_kind<'a>(primary: &'a Material, name: &str, guess: &'a str) -> &'a str
 }
 
 fn decode(text: &str, materials: &[Material]) -> Result<Extraction> {
-    let output: Output = serde_json::from_str(text)?;
+    let output: Output = serde_json::from_str(text).map_err(|_| invalid_output())?;
     let primary = materials.first().ok_or(Error::Integrity)?;
     if output.proposals.len() > 3
         || output.extracted_entities.len() > 24
         || output.attributes.len() > 8
     {
-        return Err(Error::Integrity);
+        return Err(invalid_output());
     }
     let mut proposals = Vec::new();
     for candidate in output.proposals {

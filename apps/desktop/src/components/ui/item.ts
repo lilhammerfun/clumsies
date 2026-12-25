@@ -4,7 +4,7 @@ import { cva } from 'class-variance-authority'
 export const itemVariants = cva('rounded-item', {
   variants: {
     variant: {
-      action: 'ui-item',
+      action: 'ui-item ui-action',
       option: 'ui-item cursor-pointer outline-none data-[disabled]:opacity-50',
       record: 'ui-record',
     },

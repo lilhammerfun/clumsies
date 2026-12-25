@@ -4,36 +4,31 @@ import { relationName } from '../shared/knowledge'
 import { nodeBox, parallelGap } from './layout'
 import type { GraphTarget } from '../data/contracts'
 import { edgeId, focusElements, type Scene } from './model'
-import { networkGlyph, nodeSymbol } from './symbols'
+import { nodeSymbol } from './symbols'
 
 export function palette() {
   const sheet = getComputedStyle(document.documentElement)
   const color = (key: string) => sheet.getPropertyValue('--' + key).trim()
-  const dark = document.documentElement.dataset.theme === 'dark'
   return {
+    active: color('graph-active'),
     paper: color('foreground'),
-    canvas: color('canvas'),
-    surface: color(dark ? 'panel' : 'surface'),
+    surface: color('surface'),
     selected: color('selected'),
+    hover: color('emphasis'),
     nodeSpan: parseFloat(color('span-popup')) || 16,
     smoothing: parseFloat(color('corner-smoothing')) || 0.35,
     soft: color('muted-foreground'),
     line: color('divider'),
     wire: color('control-edge'),
     shadow: color('popover-shadow'),
-    accent: color('highlight'),
-    brand: color('brand'),
     flow: {
-      cyan: color('flow-cyan'),
-      violet: color('flow-violet'),
-      blue: color('flow-blue'),
-      crest: color('flow-crest'),
+      active: color('graph-active'),
+      light: color('graph-light'),
     },
     icons: {
-      accent: color('accent-ink'),
       muted: color('muted'),
       cyan: color('data-cyan'),
-      violet: color('data-violet'),
+      rose: color('data-rose'),
       amber: color('data-amber'),
       blue: color('data-blue'),
       green: color('data-green'),
@@ -43,34 +38,31 @@ export function palette() {
 }
 type Palette = ReturnType<typeof palette>
 export function paint(p: Palette, animate = true): Pick<GraphOptions, 'node' | 'edge'> {
-  const { cyan, violet, blue } = p.flow
-  const prism = `linear-gradient(26deg, ${violet} 0%, ${blue} 56%, ${cyan} 79%, ${blue} 100%)`
-  const link = `linear-gradient(12deg, ${violet} 0%, ${blue} 68%, ${cyan} 100%)`
-  const pulse = { flow: animate && p.flow }
   const highlight = {
     label: true,
     opacity: 1,
-    strokeOpacity: 1,
+    strokeOpacity: 0.88,
     labelFillOpacity: 1,
     endArrowFillOpacity: 1,
-    stroke: link,
+    stroke: p.active,
     labelFill: p.paper,
     labelBackgroundFill: p.surface,
-    labelBackgroundStroke: violet,
-    labelBackgroundStrokeOpacity: 0.6,
+    labelBackgroundStroke: p.active,
+    labelBackgroundStrokeOpacity: 0.3,
     endArrow: true,
-    endArrowFill: cyan,
-    endArrowStroke: cyan,
+    startArrowFill: p.active,
+    endArrowFill: p.active,
+    endArrowStroke: p.active,
   }
   const verb = {
     ...highlight,
-    labelFill: p.canvas,
+    labelFill: p.surface,
     labelFontWeight: 650,
     labelPadding: [5, 11],
-    labelBackgroundFill: p.brand,
+    labelBackgroundFill: p.paper,
     labelBackgroundStrokeOpacity: 0,
     labelBackgroundRadius: 10,
-    lineWidth: 2.4,
+    lineWidth: 1.5,
   }
   const slide = { duration: 240, easing: 'ease-out' }
   return {
@@ -82,14 +74,14 @@ export function paint(p: Palette, animate = true): Pick<GraphOptions, 'node' | '
         opacity: 1,
         fill: p.surface,
         stroke: p.line,
-        flow: false,
-        strokeOpacity: 1,
+        nodeLight: false,
+        strokeOpacity: 0.65,
         lineWidth: 1,
-        shadowBlur: 12,
-        shadowOffsetY: 3,
+        shadowBlur: 2,
+        shadowOffsetY: 1,
         shadowColor: p.shadow,
         halo: false,
-        labelFontWeight: 550,
+        labelFontWeight: 600,
         labelFontFamily: p.font,
         labelFill: p.paper,
         labelPlacement: 'center',
@@ -99,25 +91,20 @@ export function paint(p: Palette, animate = true): Pick<GraphOptions, 'node' | '
         dimmed: { labelFill: p.soft, shadowBlur: 0 },
         adjacent: { stroke: p.wire, strokeOpacity: 0.65, lineWidth: 1.3 },
         endpoint: { stroke: p.wire, strokeOpacity: 0.7 },
-        statement: { fill: p.selected, stroke: p.brand, lineWidth: 1.6 },
-        expand: {
-          iconGlyph: networkGlyph,
-          iconTint: p.brand,
-          stroke: p.brand,
-          strokeOpacity: 1,
-          lineWidth: 1.5,
-        },
-        reviewing: { stroke: p.brand, strokeOpacity: 0.75, lineWidth: 1.4 },
-        hot: { stroke: p.brand, strokeOpacity: 1, lineWidth: 1.5, opacity: 1 },
-        pulse,
+        statement: { fill: p.selected, stroke: p.paper, lineWidth: 1.6 },
+        preview: { labelFill: p.paper },
+        reviewing: { stroke: p.wire, strokeOpacity: 0.8, lineWidth: 1.5 },
+        hot: { fill: p.hover, labelFill: p.paper },
         selected: {
+          nodeLight: animate,
           fill: p.surface,
-          stroke: prism,
+          stroke: p.active,
+          strokeOpacity: animate ? 0.3 : 0.7,
           labelFill: p.paper,
-          lineWidth: 1.9,
-          shadowColor: blue + '44',
+          lineWidth: 2,
+          shadowColor: p.shadow,
           shadowOffsetY: 0,
-          shadowBlur: 10,
+          shadowBlur: 12,
           labelFontWeight: 600,
         },
       },
@@ -130,11 +117,18 @@ export function paint(p: Palette, animate = true): Pick<GraphOptions, 'node' | '
         opacity: 1,
         stroke: p.wire,
         flow: false,
-        strokeOpacity: 1,
+        strokeOpacity: 0.6,
         labelFillOpacity: 1,
         endArrowFillOpacity: 1,
-        halo: false,
         lineCap: 'round',
+        lineDash: [5, 5],
+        startArrow: true,
+        startArrowType: 'circle',
+        startArrowSize: 8,
+        // Center the source dot on the outline, before the path's two-unit gap.
+        startArrowOffset: -2,
+        startArrowLineWidth: 0,
+        startArrowFill: p.wire,
         endArrow: true,
         endArrowFill: p.wire,
         endArrowType: 'triangle',
@@ -157,30 +151,33 @@ export function paint(p: Palette, animate = true): Pick<GraphOptions, 'node' | '
       },
       state: {
         // Keep the backplate opaque so the wire never crosses the verb.
-        dimmed: { strokeOpacity: 0.35, labelFillOpacity: 0.8, endArrowFillOpacity: 0.4 },
-        adjacent: { label: true, endArrow: true, lineWidth: 1.7, labelFill: p.paper },
-        hot: {
-          label: true,
-          stroke: p.brand,
-          lineWidth: 1.9,
-          labelBackgroundFill: p.selected,
-          labelBackgroundStroke: p.brand,
-          labelFill: p.accent,
-          endArrowFill: p.brand,
+        dimmed: {
+          strokeOpacity: 0.35,
+          labelFillOpacity: 0.8,
+          startArrowFillOpacity: 0.5,
+          endArrowFillOpacity: 0.5,
         },
-        pulse,
+        adjacent: { label: true, endArrow: true, lineWidth: 1.7, labelFill: p.paper },
+        preview: {
+          label: true,
+          labelFill: p.paper,
+          labelFillOpacity: 1,
+          strokeOpacity: 1,
+          startArrowFillOpacity: 1,
+          endArrowFillOpacity: 1,
+        },
+        hot: { label: true, labelBackgroundFill: p.hover, labelFill: p.paper },
+        pulse: { flow: animate && p.flow },
         isolated: verb,
-        selected: { ...highlight, lineWidth: 2.1 },
+        selected: { ...highlight, lineWidth: 1.5 },
       },
     },
   }
 }
 
-// An explicit gesture can illuminate one element. Automatic review, compound
-// statements and historical negatives keep their static emphasis.
+// Only a single directed relationship can carry a one-shot pulse.
 export function pulseTarget(scene: Scene, target: GraphTarget, states: Record<string, string[]>) {
-  if (target.kind === 'entity')
-    return states[target.id]?.includes('selected') ? target.id : undefined
+  if (target.kind === 'entity') return
   const links = scene.edges.filter((edge) => edge.memory === target.id)
   if (links.length !== 1 || links[0].predicate === 'stopped_using') return
   const id = edgeId(links[0])
@@ -269,7 +266,7 @@ export function drawing(
   positions: Map<string, [number, number]>,
   p: Palette,
   level: number,
-  compact = false,
+  { compact = false, renderer = 'canvas' }: { compact?: boolean; renderer?: 'canvas' | 'svg' } = {},
 ): GraphData {
   // Keep labels legible near the normal zoom range, then scale the entire
   // object as a unit. Its name always stays inside the hit target.
@@ -277,6 +274,18 @@ export function drawing(
   // At overview scale a dense mesh of verb backplates obscures the paths.
   // Hover and selection still reveal their labels at every zoom.
   const showVerbs = level >= (scene.edges.length > scene.nodes.length * 1.5 ? 0.75 : 0.5)
+  // g-svg clones the initial path for increasedLineWidthForHitTesting.
+  // A transparent G6 halo follows the edge during layout and dragging instead.
+  const lineWidth = 1.4 * scale
+  const hitWidth = 14 * scale
+  const hitArea = renderer === 'svg'
+    ? {
+        halo: true,
+        haloStroke: 'transparent',
+        haloPointerEvents: 'stroke' as const,
+        haloLineWidth: lineWidth + hitWidth,
+      }
+    : { increasedLineWidthForHitTesting: hitWidth }
   const databases = new Set(
     scene.edges.filter((e) => e.predicate === 'database_is').map((e) => e.target),
   )
@@ -349,8 +358,10 @@ export function drawing(
             curveOffset: lane * 2 * parallelGap * (e.source < e.target ? 1 : -1),
           }),
           endArrowSize: 7 * Math.min(scale, 1.4),
-          lineWidth: 1.4 * scale,
-          increasedLineWidthForHitTesting: 14 * scale,
+          // Keep the tip visible if an outgoing link shares this contact.
+          endArrowOffset: 3.5 * Math.min(scale, 1.4) + 3,
+          lineWidth,
+          ...hitArea,
           labelText: relationName(e.predicate),
           labelFontSize: Math.round(12 * Math.min(scale, 1.4)),
           label: showVerbs,

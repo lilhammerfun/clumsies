@@ -11,6 +11,8 @@ pub(in crate::personal) struct ModelConfig {
     pub url: String,
     pub model: String,
     pub api_key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub private_http_origin: Option<String>,
 }
 
 pub(super) fn problem(code: &str, message: &str) -> Error {
@@ -18,12 +20,30 @@ pub(super) fn problem(code: &str, message: &str) -> Error {
 }
 
 impl ModelConfig {
+    /// Resolve only new manual connections. The tested route is also the one
+    /// saved in the vault. Existing grants remain bound to their exact URL.
+    pub fn prepare_manual(mut self) -> Result<(Self, Endpoint)> {
+        let mut endpoint = self.endpoint()?;
+        let path = endpoint.url.path().trim_end_matches('/');
+        if path.is_empty() || path.ends_with("/v1") {
+            let base = if path.is_empty() { "/v1" } else { path };
+            let route = format!("{base}/chat/completions");
+            endpoint.url.set_path(&route);
+            self.url = endpoint.url.to_string();
+            if self.url.len() > 1024 {
+                return Err(problem("model_url", "接口地址过长，请检查后重试。"));
+            }
+        }
+        Ok((self, endpoint))
+    }
+
     pub(super) fn preset(read: impl Fn(&str) -> Option<String>) -> Option<Endpoint> {
         let url = read("URL").filter(|url| !url.trim().is_empty())?;
         let value = Self {
             url,
             model: read("MODEL").unwrap_or_default(),
             api_key: read("API_KEY").unwrap_or_default(),
+            private_http_origin: None,
         };
         // A broken preset must not prevent sign-in, local recall or a manual connection.
         value
@@ -37,10 +57,14 @@ impl ModelConfig {
     }
 
     pub fn endpoint(&self) -> Result<Endpoint> {
-        let url = http::endpoint(&self.url).map_err(|_| {
+        let url = match &self.private_http_origin {
+            Some(origin) => http::private_model_endpoint(&self.url, origin),
+            None => http::endpoint(&self.url),
+        }
+        .map_err(|_| {
             problem(
                 "model_url",
-                "请填写完整的 HTTPS 接口地址，不要包含凭据、查询参数或片段。本机服务可用 HTTP。",
+                "请使用完整的 HTTPS 地址。HTTP 仅限本机或经确认的内网 IP。",
             )
         })?;
         let model = self.model.trim();
@@ -61,7 +85,7 @@ impl ModelConfig {
             return Err(problem("model_auth", "请填写 API 密钥。"));
         }
         Ok(Endpoint {
-            client: http::client(Duration::from_secs(60))?,
+            client: http::model_client(&url, Duration::from_secs(60))?,
             url,
             model: Some(model.to_owned()),
             api_key: (!key.is_empty()).then(|| key.to_owned()),
@@ -70,6 +94,15 @@ impl ModelConfig {
 }
 
 impl Endpoint {
+    pub fn with_model_name(&self, model: String) -> ModelConfig {
+        ModelConfig {
+            url: self.url.to_string(),
+            model,
+            api_key: self.api_key.clone().unwrap_or_default(),
+            private_http_origin: http::private_http(&self.url).then(|| self.origin()),
+        }
+    }
+
     pub fn model_name(&self) -> &str {
         self.model.as_deref().unwrap_or_default()
     }
@@ -135,6 +168,34 @@ mod tests {
     use super::*;
 
     #[test]
+    fn manual_base_addresses_resolve_once_and_restore_the_verified_route() {
+        let origin = "http://10.1.2.3:8100";
+        for (input, route) in [
+            ("", "/v1/chat/completions"),
+            ("/", "/v1/chat/completions"),
+            ("/v1", "/v1/chat/completions"),
+            ("/v1/", "/v1/chat/completions"),
+            ("/api/v1/", "/api/v1/chat/completions"),
+            ("/v1/chat/completions", "/v1/chat/completions"),
+            ("/chat/completions", "/chat/completions"),
+            ("/custom", "/custom"),
+        ] {
+            let config = ModelConfig {
+                url: format!("{origin}{input}"),
+                model: "example".into(),
+                api_key: "mock".into(),
+                private_http_origin: Some(origin.into()),
+            };
+            let (saved, tested) = config.prepare_manual().unwrap();
+            assert_eq!(tested.url.as_str(), format!("{origin}{route}"));
+            assert_eq!(saved.url, tested.url.as_str());
+            let restored = saved.endpoint().unwrap();
+            assert_eq!(restored.extraction_scope(), tested.extraction_scope());
+            assert_eq!(restored.url, tested.url);
+        }
+    }
+
+    #[test]
     fn manual_settings_and_presets_share_the_same_validation() {
         let from = |url: &str, model: &str| {
             ModelConfig::preset(|key| match key {
@@ -151,5 +212,68 @@ mod tests {
         assert!(from("https://example.org/model?secret=example", "local").is_none());
         assert!(from("https://me:pw@example.org", "local").is_none());
         assert!(from("https://example.org/llm", "a\nb").is_none());
+        assert!(from("http://10.1.2.3:8100/v1/chat/completions", "local").is_none());
+    }
+
+    #[test]
+    fn private_http_requires_matching_consent_on_test_and_restore() {
+        for origin in [
+            "http://10.1.2.3:8100",
+            "http://172.31.0.1",
+            "http://192.168.1.5",
+            "http://[fd12::1]:9090",
+        ] {
+            let mut config: ModelConfig = serde_json::from_value(serde_json::json!({
+                "url":format!("{origin}/v1/chat/completions"),"model":"example","api_key":"mock",
+            }))
+            .unwrap();
+            assert!(config.endpoint().is_err());
+            assert!(http::endpoint(&config.url).is_err());
+            config.private_http_origin = Some(origin.into());
+            assert_eq!(config.endpoint().unwrap().origin(), origin);
+            let changed = config
+                .endpoint()
+                .unwrap()
+                .with_model_name("replacement".into());
+            assert_eq!(changed.url, config.url);
+            assert_eq!(changed.api_key, config.api_key);
+            assert_eq!(changed.endpoint().unwrap().model_name(), "replacement");
+            let mut restored: ModelConfig =
+                serde_json::from_slice(&serde_json::to_vec(&config).unwrap()).unwrap();
+            assert_eq!(restored.endpoint().unwrap().origin(), origin);
+            for other in [
+                "http://10.1.2.3:8101",
+                "http://10.1.2.4:8100",
+                "https://10.1.2.3:8100",
+            ] {
+                restored.url = other.into();
+                assert!(restored.endpoint().is_err());
+            }
+        }
+    }
+
+    #[test]
+    fn confirmation_does_not_allow_public_or_ambiguous_http_targets() {
+        for raw in [
+            "http://example.org",
+            "http://server.local",
+            "http://192.169.0.1",
+            "http://172.15.0.1",
+            "http://172.32.0.1",
+            "http://0.0.0.0",
+            "http://169.254.169.254",
+            "http://[fe80::1]",
+            "http://[::ffff:8.8.8.8]",
+            "http://user:pass@10.1.2.3/v1",
+            "http://10.1.2.3/v1?token=x",
+            "http://10.1.2.3/v1#secret",
+            "ftp://10.1.2.3/file",
+        ] {
+            let approved = url::Url::parse(raw).unwrap().origin().ascii_serialization();
+            assert!(
+                http::private_model_endpoint(raw, &approved).is_err(),
+                "{raw}"
+            );
+        }
     }
 }

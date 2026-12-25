@@ -35,7 +35,8 @@ export interface Settings {
 }
 export type ModelSource =
   | { source: 'environment' | 'saved' }
-  | { source: 'manual'; url: string; model: string; api_key: string }
+  | { source: 'saved_model'; credential: Id; model: string }
+  | { source: 'manual'; url: string; model: string; api_key: string; private_http_origin?: string }
 export interface ModelCheck {
   ticket: Id
   origin: string

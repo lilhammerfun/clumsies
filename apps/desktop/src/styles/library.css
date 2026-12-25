@@ -12,7 +12,6 @@
   @apply min-w-0 gap-2 rounded-control pl-2.5 pr-1 transition-colors;
   height: var(--control-height);
 }
-.search-box:hover { border-color: var(--input); }
 .search-box:focus-within { border-color:var(--focus); }
 .search-box input {
   @apply h-full min-w-0 flex-1 bg-transparent px-0.5 text-[13px] text-foreground placeholder:text-muted-foreground;

@@ -16,11 +16,19 @@
   border: 1px solid transparent;
   background-clip: border-box;
 }
-.ui-item:not(:disabled, [data-disabled]):is(:hover, :focus-visible, [data-highlighted], [aria-expanded=true], [aria-pressed=true], [data-active]),
+.ui-action:is([aria-pressed=true], [aria-expanded=true]):not([data-variant=link]),
 details[open] > .ui-item {
-  background-color: var(--emphasis);
+  background-color: var(--panel);
+  color: var(--foreground);
 }
-.ui-item:is([aria-current=true], [data-selected]) { background: var(--selected); color: var(--accent-ink); }
+
+/* Base UI owns the highlight for options, including when the pointer
+   stays on one row while the keyboard moves to another. */
+:is(.ui-action:hover, .ui-action:active, .ui-item[data-highlighted]):not(:disabled, [data-disabled], [aria-disabled=true]) {
+  background-color: var(--emphasis);
+  color: var(--action-foreground, var(--foreground));
+}
+:is(.ui-action, .ui-item)[data-variant=destructive] { --action-foreground: var(--destructive); }
 .ui-item[role=tab] { width: auto; flex-shrink: 0; }
 .ui-item[role=tab][data-active] { background-color: var(--popover); }
 .ui-item > svg.tabler-icon { width: 16px; height: 16px; }
@@ -53,6 +61,4 @@ summary.ui-item::-webkit-details-marker { display: none; }
   padding: var(--record-padding-y) var(--item-padding-x);
   min-width: 0;
 }
-.ui-record:is(:hover, :focus-within) { background-color: var(--panel); }
-.ui-record .ui-record:is(:hover, :focus-within) { background-color: var(--emphasis); }
 .ui-record :is(button, summary) { max-width: 100%; }

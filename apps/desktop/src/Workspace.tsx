@@ -111,7 +111,7 @@ export function Workspace({ signedOut }: { signedOut: (revoked: boolean) => void
         <div className="workspace-actions" data-tauri-drag-region="false">
           {focus && (
             <Button
-              className="inspector-toggle rounded-full"
+              className="inspector-toggle"
               variant="ghost"
               size="icon"
               aria-label="节点详情"

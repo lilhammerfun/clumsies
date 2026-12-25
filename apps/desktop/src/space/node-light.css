@@ -1,0 +1,32 @@
+.graph-host .node-light {
+  /* The SVG renderer inserts an auto-height wrapper inside its foreignObject. */
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: calc(var(--radius-popup) + 1px);
+  corner-shape: var(--corner-shape);
+  overflow: hidden;
+  padding: 2px;
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+}
+@supports (offset-path: border-box) and (mask-composite: exclude) {
+  @media (prefers-reduced-motion: no-preference) {
+    .graph-host .node-light::before {
+      content: '';
+      position: absolute;
+      inset: 0 auto auto 0;
+      height: min(180%, 18rem);
+      aspect-ratio: 1;
+      background: radial-gradient(circle closest-side,
+        var(--graph-light) 12%, var(--graph-active) 45%, transparent);
+      offset-path: border-box;
+      offset-rotate: 0deg;
+      animation: graph-node-light 5s linear infinite;
+    }
+  }
+}
+@keyframes graph-node-light {
+  from { offset-distance: 0%; }
+  to { offset-distance: 100%; }
+}

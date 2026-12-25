@@ -50,7 +50,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
       data-slot="tabs-trigger"
       className={cn(
         itemVariants(),
-        'cursor-pointer whitespace-nowrap text-sm transition-colors hover:text-foreground disabled:opacity-50 data-[active]:text-foreground',
+        'cursor-pointer whitespace-nowrap text-sm disabled:opacity-50 data-[active]:text-foreground',
         className,
       )}
       {...props}

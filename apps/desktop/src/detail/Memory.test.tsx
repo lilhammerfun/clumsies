@@ -44,26 +44,27 @@ test('the entity heading identifies its timeline and metrics when the name is tr
   expect(region.getByText('83%')).toBeTruthy()
 })
 
-test('each history ring references its own themed gradient', () => {
+test('history pairs each value with a solid ring or hourglass and a readable label', () => {
   inspect()
-  inspect({}, '星河')
-  const ids = new Set<string>()
-  for (const [value, colors] of [
-    ['83%', ['cyan', 'blue']],
-    ['61%', ['violet', 'pink']],
-  ] as const) {
-    for (const metric of screen.getAllByText(value)) {
-      const gradient = metric.querySelector('linearGradient')!
-      ids.add(gradient.id)
-      expect(metric.querySelector('circle[stroke-dasharray]')?.getAttribute('stroke')).toBe(
-        `url(#${gradient.id})`,
-      )
-      expect(
-        Array.from(gradient.querySelectorAll('stop'), (stop) => stop.getAttribute('stop-color')),
-      ).toEqual(colors.map((color) => `var(--flow-${color})`))
-    }
+  const history = screen.getByRole('region', { name: '记忆历程' })
+  expect(within(history).getAllByRole('term').map((item) => item.textContent)).toEqual([
+    '记忆强度',
+    '半衰期',
+    '显著性',
+  ])
+  expect(within(history).getAllByRole('definition').map((item) => item.textContent)).toEqual([
+    '83%',
+    '19 天',
+    '61%',
+  ])
+  expect(history.querySelectorAll('dl svg[aria-hidden="true"]')).toHaveLength(3)
+  expect(history.querySelector('linearGradient')).toBeNull()
+  for (const [value, color] of [['83', 'cyan'], ['61', 'blue']]) {
+    const ring = within(history).getByText(value + '%').querySelector('circle[pathLength]')
+    expect(ring?.getAttribute('stroke-dasharray')).toBe(value + ' 100')
+    expect(ring?.getAttribute('stroke')).toBe('var(--data-' + color + ')')
   }
-  expect(ids.size).toBe(4)
+  expect(within(history).getByText('19 天').querySelector('.tabler-icon-hourglass')).toBeTruthy()
 })
 
 test('one displayed minute uses one mention, and measured zero stays visible', () => {
@@ -71,11 +72,12 @@ test('one displayed minute uses one mention, and measured zero stays visible', (
   expect(screen.queryByText('首次提及')).toBeNull()
   expect(screen.getByText('最近提及')).toBeTruthy()
   expect(screen.queryByText('本机召回')).toBeNull()
+  expect(screen.getByText('显著性').nextElementSibling?.textContent).toBe('0%')
   expect(screen.getByText('0%').querySelector('circle[stroke-dasharray]')).toBeNull()
   expect(screen.getByText('14.4 分钟')).toBeTruthy()
 })
 
-test('a state without observations still shows strength and half-life', () => {
+test('missing salience uses a dashed placeholder distinct from a measured zero', () => {
   inspect({
     observations: 0,
     first_observed_at: null,
@@ -85,8 +87,9 @@ test('a state without observations still shows strength and half-life', () => {
     half_life_days: 0.5,
   })
   expect(screen.queryByRole('list')).toBeNull()
-  expect(screen.queryByText('显著性')).toBeNull()
+  expect(screen.getByText('显著性').nextElementSibling?.textContent).toBe('—')
   expect(screen.getByText('83%')).toBeTruthy()
+  expect(screen.getByText('—').querySelector('circle[stroke-dasharray]')).toBeTruthy()
   expect(screen.getByText('12 小时')).toBeTruthy()
 })
 

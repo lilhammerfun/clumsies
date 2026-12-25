@@ -9,9 +9,9 @@ import {
   ZoomCanvas,
   register,
 } from '@antv/g6/esm/exports'
-import { Path, Text, type Group } from '@antv/g'
+import { HTML, Path, Text, type Group } from '@antv/g'
 import { FlowEdge, Relationship } from './relationship'
-import { flowHooks, drawSheen, playSheen, type Flow } from './flow'
+import './node-light.css'
 import {
   ArrangeDrawOrder,
   CollapseExpandCombo,
@@ -20,9 +20,8 @@ import {
   UpdateRelatedEdge,
 } from '@antv/g6/esm/transforms'
 
-// The key and selection halo share the same centered path in Canvas and SVG.
 interface PanelStyle extends BaseNodeStyleProps {
-  flow?: Flow
+  nodeLight?: boolean
   iconGlyph: string
   iconTint: string
   iconBox: number
@@ -42,19 +41,27 @@ class MemoryNode extends BaseNode<PanelStyle> {
 
   protected drawKeyShape(attributes: Required<PanelStyle>, container: Group) {
     const key = this.upsert('key', Path, this.getKeyStyle(attributes), container)
-    if (!attributes.flow && !this.getShape('sheen0')) return key
-    drawSheen(key, attributes.flow ?? false, (id, style) => {
-      this.upsert(id, Path, style, container, flowHooks)
-    })
+    if (attributes.nodeLight || this.getShape('light')) {
+      // G6 keeps the border in node coordinates through dragging and zoom.
+      // Only this decorative shape is HTML. Hit testing stays on the key path.
+      const [width, height] = this.getSize(attributes)
+      this.upsert(
+        'light',
+        HTML,
+        attributes.nodeLight
+          ? {
+              x: -width / 2 - 1,
+              y: -height / 2 - 1,
+              width: width + 2,
+              height: height + 2,
+              pointerEvents: 'none',
+              innerHTML: '<span aria-hidden="true" class="node-light"></span>',
+            }
+          : false,
+        container,
+      )
+    }
     return key
-  }
-
-  onCreate() {
-    playSheen((id) => this.getShape<Path>(id))
-  }
-
-  onUpdate() {
-    playSheen((id) => this.getShape<Path>(id))
   }
 
   protected drawIconShape(style: Required<PanelStyle>, container: Group) {

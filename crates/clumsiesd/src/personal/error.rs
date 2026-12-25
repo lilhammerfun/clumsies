@@ -67,12 +67,28 @@ impl Error {
             Self::Offline => ("offline", "无法连接 Clumsies，请检查网络后重试。"),
             Self::Integrity => ("integrity", "无法确认记录是否完整，已停止读取。"),
             Self::Service(problem) => return problem.clone(),
-            Self::Storage(_) | Self::Json(_) | Self::Io(_) => (
+            Self::Storage(error) => storage_problem(error),
+            Self::Json(_) | Self::Io(_) => (
                 "storage",
                 "无法读写本机数据。请检查磁盘剩余空间和文件访问权限。",
             ),
         };
         Problem::new(code, message)
+    }
+}
+
+fn storage_problem(error: &hawdb::HawDBError) -> (&'static str, &'static str) {
+    use hawdb::HawDBError;
+    let too_large = match error {
+        HawDBError::LiveOverlayLimitExceeded { limit, .. } => limit.single_commit,
+        HawDBError::WalLimitExceeded { limit, .. } => !limit.fits_after_checkpoint,
+        HawDBError::BranchBusy { .. } => false,
+        _ => return ("storage", "无法读写本机记忆库。"),
+    };
+    if too_large {
+        ("storage_limit", "本次写入的数据量超过了记忆库的单次上限。")
+    } else {
+        ("storage_busy", "本机记忆库正忙，请稍后重试。")
     }
 }
 
@@ -134,6 +150,32 @@ impl From<hawdb::HawDBError> for Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_full_overlay_and_an_oversized_write_need_different_actions() {
+        use hawdb::{HawDBError, LiveOverlayKind::Row, LiveOverlayLimitError};
+        let problem = |limit| {
+            Error::from(HawDBError::LiveOverlayLimitExceeded {
+                limit: Box::new(limit),
+                message: "private diagnostic".into(),
+            })
+            .problem()
+        };
+        let busy = problem(LiveOverlayLimitError::retained(Row, 1, 10, 8, 99, 10, 100));
+        let large = problem(LiveOverlayLimitError::single_commit(
+            Row,
+            Some(1),
+            Some(101),
+            10,
+            100,
+        ));
+        assert_eq!(busy.code, "storage_busy");
+        assert_eq!(large.code, "storage_limit");
+        for error in [busy, large] {
+            assert!(!error.message.contains("磁盘"));
+            assert!(!error.message.contains("private diagnostic"));
+        }
+    }
 
     #[test]
     fn invalid_fields_provide_guidance_without_exposing_values() {

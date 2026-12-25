@@ -88,11 +88,14 @@ impl Daemon {
         };
         if let Some(item) = grant.credential {
             let vault = credentials::for_model::<ModelConfig>(&self.root, library, item);
-            services.extractor = tokio::task::spawn_blocking(move || vault.load())
-                .await
-                .ok()
-                .and_then(|r| r.ok())
-                .flatten()
+            let Ok(Ok(saved)) = tokio::task::spawn_blocking(move || vault.load()).await else {
+                // A locked vault is not a revoked grant. Keep the queue intact
+                // and never forward it to an environment preset instead.
+                services.extractor = None;
+                tracing::warn!("Model credentials unavailable. Extraction paused.");
+                return Ok(services);
+            };
+            services.extractor = saved
                 .and_then(|v| v.endpoint().ok())
                 .filter(|e| e.extraction_scope() == grant.scope);
         }
@@ -135,13 +138,16 @@ impl Daemon {
                     url,
                     model,
                     api_key,
+                    private_http_origin,
                 } => {
-                    let value = ModelConfig {
+                    let (value, endpoint) = ModelConfig {
                         url,
                         model,
                         api_key,
-                    };
-                    (value.endpoint()?, Some(Id::new_v4()), Some(value))
+                        private_http_origin,
+                    }
+                    .prepare_manual()?;
+                    (endpoint, Some(Id::new_v4()), Some(value))
                 }
                 ModelSource::Environment => (
                     self.services.extractor.clone().ok_or_else(expired)?,
@@ -153,6 +159,16 @@ impl Daemon {
                     prefs.extraction.ok_or_else(expired)?.credential,
                     None,
                 ),
+                ModelSource::SavedModel { credential, model } => {
+                    let current = open.services.extractor.as_ref().ok_or_else(expired)?;
+                    if !prefs.extraction.is_some_and(|g| {
+                        g.credential == Some(credential) && g.scope == current.extraction_scope()
+                    }) {
+                        return Err(expired());
+                    }
+                    let value = current.with_model_name(model);
+                    (value.endpoint()?, Some(Id::new_v4()), Some(value))
+                }
             };
             // An earlier slow test must never replace a later provider's result.
             *open.verified.lock().await = Verification {

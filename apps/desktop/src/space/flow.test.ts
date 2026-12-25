@@ -1,14 +1,9 @@
 import { Path, type PathStyleProps } from '@antv/g'
 import { expect, test, vi } from 'vitest'
-import { drawSheen, drawSweep, flowHooks, playSheen, playSweep } from './flow'
+import { drawSweep, flowHooks, playSweep } from './flow'
 import { paint, palette } from './visuals'
 
-const colors = {
-  cyan: '#72dcfa',
-  blue: '#92afff',
-  violet: '#c39dff',
-  crest: '#baf6ff',
-}
+const colors = { active: '#3154be', light: '#006e83' }
 
 function fixture(d = 'M 0 0 L 200 0') {
   const key = new Path({ style: { d, transform: 'translate(-100, -30)' } })
@@ -68,33 +63,37 @@ test('selection changes remove all moving layers, and a collapsed path never fla
   expect(layers.size).toBe(0)
 })
 
-test('a focused node changes color across the whole contour without moving a dash', () => {
-  const { key, layers, upsert, get } = fixture()
-  drawSheen(key, colors, upsert)
-  playSheen(get)
-  expect(layers.size).toBeGreaterThan(0)
-  for (const layer of layers.values()) {
-    expect(layer.attributes.transform).toEqual(key.attributes.transform)
-    expect(layer.attributes.stroke).toMatch(/^linear-gradient/)
-    const [frames, options] = vi.mocked(layer.animate).mock.calls[0]
-    if (!Array.isArray(frames)) throw new Error('Missing sheen keyframes')
-    expect(options).not.toHaveProperty('iterations', Infinity)
-    expect(frames[0]).toMatchObject({ offset: 0, strokeOpacity: 0 })
-    expect(frames.at(-1)).toMatchObject({ offset: 1, strokeOpacity: 0 })
-    expect(frames.some((frame) => Number(frame.strokeOpacity) > 0)).toBe(true)
-    expect(frames.every((frame) => frame.lineDashOffset == null)).toBe(true)
+test('only the selected node gets a border light and only the current link gets an accent', () => {
+  const theme = {
+    ...palette(),
+    surface: '#ffffff',
+    active: colors.active,
   }
+  const { node, edge } = paint(theme)
+  expect(node?.style).toMatchObject({ nodeLight: false, fill: theme.surface })
+  expect(node?.state?.selected).toMatchObject({
+    nodeLight: true,
+    fill: theme.surface,
+    stroke: theme.active,
+    lineWidth: 2,
+  })
+  expect(edge?.style).toMatchObject({
+    lineDash: [5, 5],
+    startArrowType: 'circle',
+    endArrowType: 'triangle',
+  })
+  expect(edge?.state?.selected).toMatchObject({
+    stroke: theme.active,
+    lineWidth: 1.5,
+  })
 })
 
-test('reduced motion keeps the same static selection colors without any animated layer', () => {
+test('reduced motion keeps the static outline and active link without animated layers', () => {
   const theme = { ...palette(), flow: colors }
   const still = paint(theme, false)
   const animated = paint(theme)
-  for (const type of ['node', 'edge'] as const) {
-    expect(animated[type]?.state?.pulse).toMatchObject({ flow: colors })
-    expect(still[type]?.state?.pulse).toEqual({ flow: false })
-    for (const [name, state] of Object.entries(animated[type]!.state!)) {
-      if (name !== 'pulse') expect(state).not.toHaveProperty('flow')
-    }
-  }
+  expect(still.node?.state?.selected).toMatchObject({ nodeLight: false, stroke: theme.active })
+  expect(still.edge?.state?.selected).toEqual(animated.edge?.state?.selected)
+  expect(animated.edge?.state?.pulse).toEqual({ flow: colors })
+  expect(still.edge?.state?.pulse).toEqual({ flow: false })
 })

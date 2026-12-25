@@ -40,22 +40,47 @@ test('the same pair moves emphasis from its subject to the verb when isolated', 
   expect(await distance(edge.memory)).toBeLessThan(await distance(edge.target))
 })
 
-test('only the isolated verb gets a solid brand fill', () => {
+test('hover follows the pointer and leaves the node icon and active outline intact', () => {
   const theme = {
     ...palette(),
-    canvas: '#101018',
-    surface: '#181822',
-    brand: '#bc9bff',
-    selected: '#372b50',
+    paper: '#f2f2f2',
+    surface: '#191919',
+    hover: '#303030',
   }
   const { node, edge } = paint(theme, false)
-  expect(edge?.state?.hot).toMatchObject({ labelBackgroundFill: theme.selected })
+  expect(node?.state?.hot).toEqual({ fill: theme.hover, labelFill: theme.paper })
+  expect(edge?.state?.hot).toEqual({
+    label: true,
+    labelBackgroundFill: theme.hover,
+    labelFill: theme.paper,
+  })
+  expect(node?.state?.preview).not.toHaveProperty('fill')
+  expect(edge?.state?.preview).not.toHaveProperty('labelBackgroundFill')
   expect(edge?.state?.isolated).toMatchObject({
-    labelBackgroundFill: theme.brand,
-    labelFill: theme.canvas,
+    labelBackgroundFill: theme.paper,
+    labelFill: theme.surface,
   })
   expect(edge?.state?.selected).toMatchObject({ labelBackgroundFill: theme.surface })
-  expect(node?.state?.expand).toMatchObject({ iconGlyph: expect.stringContaining('M') })
+})
+
+test('SVG targets follow the actual path and match the Canvas hit width after zooming', async () => {
+  const positions = await layoutCache('hit-areas').place(scene, '甲')
+  const theme = palette()
+  for (const level of [1, 0.64]) {
+    const canvas = drawing(scene, positions, theme, level).edges!
+    const svg = drawing(scene, positions, theme, level, { renderer: 'svg' }).edges!
+    for (const [index, edge] of svg.entries()) {
+      const style = canvas[index].style!
+      expect(style).not.toHaveProperty('halo')
+      expect(edge.style).not.toHaveProperty('increasedLineWidthForHitTesting')
+      expect(edge.style).toMatchObject({
+        halo: true,
+        haloStroke: 'transparent',
+        haloPointerEvents: 'stroke',
+        haloLineWidth: Number(style.lineWidth) + Number(style.increasedLineWidthForHitTesting),
+      })
+    }
+  }
 })
 
 test('review highlights only the chosen parallel edge and keeps the same entity and camera targets', () => {
@@ -146,7 +171,7 @@ test('objects keep one style across categories and degrees, and verbs retain the
 function nodeStyle(point: GraphPoint, compact: boolean, level = 1, colors = palette()) {
   const graph = { nodes: [point], edges: [] }
   const positions = new Map<string, [number, number]>([[point.target.id, [0, 0]]])
-  return drawing(graph, positions, colors, level, compact).nodes![0].style!
+  return drawing(graph, positions, colors, level, { compact }).nodes![0].style!
 }
 
 test('a bare glyph leaves the node as the only smooth outline', () => {
@@ -226,7 +251,7 @@ test('compact mode folds the incoming column without reversing any relationship'
   const cache = layoutCache('small')
   const small = await cache.place(scene, '甲', 'compact')
   expect(small.get('乙')![0]).toBeGreaterThan(small.get('甲')![0])
-  const graph = drawing(scene, small, palette(), 1, true)
+  const graph = drawing(scene, small, palette(), 1, { compact: true })
   expect(graph.edges![0]).toMatchObject({
     source: '乙',
     target: '甲',
@@ -316,7 +341,7 @@ test('opening a binary edge starts left to right even if an endpoint was dragged
 test('a gesture illuminates only its own visible target and skips negative links', () => {
   const focus = scene.nodes[0].target
   const { states } = emphasis(scene, focus, '2')
-  expect(pulseTarget(scene, focus, states)).toBe(focus.id)
+  expect(pulseTarget(scene, focus, states)).toBeUndefined()
   expect(pulseTarget(scene, { kind: 'knowledge', id: '2' }, states)).toBe(edgeId(scene.edges[1]))
   expect(pulseTarget(scene, { kind: 'knowledge', id: '4' }, states)).toBeUndefined()
   const negative = { kind: 'knowledge', id: '3' } as const
